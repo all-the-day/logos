@@ -9,10 +9,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Badge } from "@/components/ui/badge";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
-import ProgressBar from "@/components/ProgressBar";
+import ProgressBar, { ProgressLegend } from "@/components/ProgressBar";
 import BookSelector from "@/components/BookSelector";
 import { getTodayLabel } from "@/lib/date";
 import type {
@@ -266,18 +265,20 @@ export default function PlanClient({
 
         <div className="text-center space-y-2">
           <p className="text-sm text-muted-foreground">想先随手练几节？可以不建计划，直接指定经节。</p>
-          <Link href="/practice" className={cn(buttonVariants({ variant: "outline" }))}>
-            自由练习
-          </Link>
-          <Link href="/outline" className={cn(buttonVariants({ variant: "outline" }))}>
-            背纲目
-          </Link>
+          <div className="flex items-center justify-center gap-2">
+            <Link href="/practice" className={cn(buttonVariants({ variant: "outline", size: "sm" }))}>
+              自由练习
+            </Link>
+            <Link href="/outline" className={cn(buttonVariants({ variant: "outline", size: "sm" }))}>
+              背纲目
+            </Link>
+          </div>
         </div>
       </div>
     );
   }
 
-  const { plan, book, totalVerses } = planDetails;
+  const { plan, book } = planDetails;
   const review = todaySummary?.review ?? 0;
   const newCount = todaySummary?.new ?? 0;
   const hasTasks = review + newCount > 0;
@@ -365,10 +366,18 @@ export default function PlanClient({
       {/* 书卷进度卡（纯展示 + "…"菜单删除计划） */}
       <Card className="mt-auto shadow-md border-muted/60">
         <CardHeader>
-          <div className="flex items-center justify-between">
-            <CardTitle as="h2">{book?.name}</CardTitle>
-            <div className="flex items-center gap-1">
-              <Badge variant="secondary">学习中</Badge>
+          <div className="flex items-center justify-between gap-2">
+            <CardTitle as="h2" className="shrink-0">{book?.name}</CardTitle>
+            <div className="flex items-center gap-2">
+              {/* 图例移到标题行：三项之和即全书节数，省掉「已学 X/总数」那一行 */}
+              {progress && (
+                <ProgressLegend
+                  mastered={progress.mastered}
+                  learning={progress.learning}
+                  newCount={progress.new}
+                  compact
+                />
+              )}
               <details className="relative">
                 <summary
                   className="list-none cursor-pointer p-1 rounded-md text-muted-foreground hover:text-foreground hover:bg-secondary relative after:absolute after:-inset-2.5 after:content-['']"
@@ -417,13 +426,13 @@ export default function PlanClient({
               total={progress.total}
             />
           )}
-          <div className="flex items-center justify-between gap-2">
-            <div className="text-sm text-muted-foreground">
-              每日 {plan.versesPerDay} 节 · 全书已学 {(progress?.mastered ?? 0) + (progress?.learning ?? 0)}/{totalVerses}
-            </div>
+          {/* 底部信息行：两个次要入口并列，不再各占一张卡片 */}
+          <div className="flex items-center justify-end gap-2">
             <Link
               href="/practice"
-              className="shrink-0 inline-flex items-center gap-1 rounded-full border px-3 py-1 text-xs text-muted-foreground hover:text-foreground hover:border-foreground/30 transition-colors relative after:absolute after:-inset-2 after:content-['']"
+              className={cn(
+                "shrink-0 inline-flex items-center gap-1 rounded-full border px-3 py-1 text-xs text-muted-foreground hover:text-foreground hover:border-foreground/30 transition-colors relative after:absolute after:-inset-2 after:content-['']"
+              )}
             >
               自由练习
               <svg
@@ -440,28 +449,24 @@ export default function PlanClient({
                 <path d="m12 5 7 7-7 7" />
               </svg>
             </Link>
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* 背纲目入口：按卷串背经文章节标题，独立于计划与复习安排 */}
-      <Card>
-        <CardContent className="pt-4">
-          <div className="flex items-center justify-between gap-3">
-            <div>
-              <h2 className="text-sm font-medium">背纲目</h2>
-              <div className="text-xs text-muted-foreground">
-                串背{book ? `《${book.name}》` : "本书"}的章节纲目，可选背到第几层
-              </div>
-            </div>
             <Link
               href="/outline"
-              className={cn(
-                buttonVariants({ variant: "outline", size: "sm" }),
-                "relative after:absolute after:-inset-2 after:content-['']"
-              )}
+              className="shrink-0 inline-flex items-center gap-1 rounded-full border px-3 py-1 text-xs text-muted-foreground hover:text-foreground hover:border-foreground/30 transition-colors relative after:absolute after:-inset-2 after:content-['']"
             >
-              选择层级
+              背纲目
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={2}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className="w-3 h-3"
+              >
+                <path d="M5 12h14" />
+                <path d="m12 5 7 7-7 7" />
+              </svg>
             </Link>
           </div>
         </CardContent>
