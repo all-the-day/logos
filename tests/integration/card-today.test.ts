@@ -12,9 +12,9 @@ async function seed() {
   await prisma.book.create({ data: { id: 1, name: "测试卷一", chapters: 1 } });
   await prisma.verse.createMany({
     data: [
-      { id: 101, bookId: 1, chapter: 1, verse: 1, content: "经101", kjv: null },
-      { id: 102, bookId: 1, chapter: 1, verse: 2, content: "经102", kjv: null },
-      { id: 103, bookId: 1, chapter: 1, verse: 3, content: "经103", kjv: null },
+      { id: 101, bookId: 1, chapter: 1, verse: 1, content: "经101" },
+      { id: 102, bookId: 1, chapter: 1, verse: 2, content: "经102" },
+      { id: 103, bookId: 1, chapter: 1, verse: 3, content: "经103" },
     ],
   });
   // 今天首次引入的新卡（introducedAt 在今天零点后）
@@ -44,7 +44,7 @@ describe("getTodayNewCount（今日新卡进度分母）", () => {
 
   it("其他用户的数据不影响", async () => {
     await prisma.user.create({ data: { id: 2, username: "bob", name: "鲍勃", passwordHash: "x" } });
-    await prisma.verse.create({ data: { id: 104, bookId: 1, chapter: 1, verse: 4, content: "经104", kjv: null } });
+    await prisma.verse.create({ data: { id: 104, bookId: 1, chapter: 1, verse: 4, content: "经104" } });
     await prisma.card.create({
       data: { userId: 2, verseId: 104, state: "review", introducedAt: new Date(base), stability: 5, difficulty: 5, reps: 2, lapses: 0 },
     });

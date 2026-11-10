@@ -17,7 +17,6 @@ model User {
 
   plans     Plan[]
   cards     Card[]
-  notes     Note[]
   checkins  Checkin[]
   feedbacks Feedback[]
   sessions  Session[]
@@ -48,12 +47,10 @@ model Verse {
   chapter Int
   verse   Int
   content String
-  kjv     String?
 
   book        Book        @relation(fields: [bookId], references: [id])
   annotations Annotation?
   cards       Card[]
-  notes       Note[]
 
   @@index([bookId, chapter, verse])
 }
@@ -110,21 +107,6 @@ model Card {
   @@index([userId])
 }
 
-model Note {
-  id        Int      @id @default(autoincrement())
-  userId    Int
-  verseId   Int
-  content   String
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  verse Verse @relation(fields: [verseId], references: [id])
-  user  User  @relation(fields: [userId], references: [id])
-
-  @@index([verseId])
-  @@index([userId])
-}
-
 model Checkin {
   id        Int      @id @default(autoincrement())
   userId    Int
@@ -148,4 +130,25 @@ model Feedback {
   user User @relation(fields: [userId], references: [id])
 
   @@index([userId])
+}
+
+/**
+ * 恢复本经文纲目（章节标题树），背纲目功能的唯一数据源。
+ *
+ * 刻意不与 Book 建立外键：纲目覆盖全 66 卷，而 Verse/Book 只导入按需的少数书卷，
+ * 且背纲目不需要经文正文。独立存 bookId/bookName 让纲目可以全量导入，
+ * 不污染书卷列表（否则 /plan 会列出没有经文的书卷）。
+ */
+model Outline {
+  id       Int    @id @default(autoincrement())
+  bookId   Int
+  bookName String
+  chapter  Int
+  section  Int
+  level    Int // 1 = 最粗一级（恢复本各卷起止层不同，撒下从 2 起、列下从 2 起）
+  seq      Int // 卷内文档顺序（1..N），排序与分组都依赖它
+  content  String // 原始标题行，含编号与经节范围，如「叁　称义　三21～五11」
+
+  @@unique([bookId, seq])
+  @@index([bookId])
 }

@@ -11,7 +11,6 @@ export interface VerseData {
   chapter: number;
   verse: number;
   content: string;
-  kjv: string | null;
 }
 
 /** 卡片 FSRS 快照：撤销评分时按卡恢复（连背组内每张卡独立保存） */
@@ -93,15 +92,6 @@ export interface CardData {
   verse?: VerseData;
 }
 
-// Note
-export interface NoteData {
-  id: number;
-  verseId: number;
-  content: string;
-  createdAt: Date;
-  verse?: VerseData;
-}
-
 // Checkin
 export interface CheckinData {
   id: number;
@@ -123,6 +113,5 @@ export interface DailyVerse {
   chapter: number;
   section: number;
   content: string;
-  kjv: string;
   reference: string;
 }

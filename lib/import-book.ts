@@ -9,23 +9,13 @@ import { resolve } from "path";
 const { DatabaseSync } = require("node:sqlite");
 
 const BIBLE_DB = resolve(process.cwd(), "data/bible.db");
-const KJV_DB = resolve(process.cwd(), "data/bible_kjv.db");
 
 // 缓存 bible.db 连接（进程生命周期内复用）
 let bibleDb: InstanceType<typeof DatabaseSync> | null = null;
-let kjvDb: InstanceType<typeof DatabaseSync> | null = null;
 
 function getBibleDb() {
   if (!bibleDb) bibleDb = new DatabaseSync(BIBLE_DB, { readonly: true });
   return bibleDb;
-}
-
-function getKjvDb() {
-  if (!kjvDb) {
-    try { kjvDb = new DatabaseSync(KJV_DB, { readonly: true }); }
-    catch { return null; }
-  }
-  return kjvDb;
 }
 
 const isChinese = (s: string) => /[\u4e00-\u9fff]/.test(s);
@@ -68,7 +58,6 @@ export async function importBookIfNeeded(bookIndex: number): Promise<boolean> {
   if (await isBookImported(bookIndex)) return false; // 已存在，跳过
 
   const bible = getBibleDb();
-  const kjv = getKjvDb();
 
   // 书卷名称（只取中文行）
   const bookRows = bible.prepare(
@@ -93,22 +82,6 @@ export async function importBookIfNeeded(bookIndex: number): Promise<boolean> {
   for (const v of verses) chapterSet.add(v.chapter);
 
   console.log(`Importing ${bookName} (${verses.length} verses, ${chapterSet.size} chapters)...`);
-
-  // KJV 匹配
-  const kjvVerses: Map<string, string> = new Map();
-  if (kjv) {
-    try {
-      const kjvBook = kjv.prepare(
-        "SELECT engs FROM main WHERE id = ?"
-      ).get(bookIndex) as { engs: string } | undefined;
-      if (kjvBook) {
-        const rows = kjv.prepare(
-          "SELECT chap, sec, txt FROM nstrkjv WHERE engs = ? ORDER BY chap, sec"
-        ).all(kjvBook.engs) as { chap: number; sec: number; txt: string }[];
-        for (const r of rows) kjvVerses.set(`${r.chap}:${r.sec}`, r.txt);
-      }
-    } catch { /* OK */ }
-  }
 
   // ── 注解数据 ──
   const outlines = bible.prepare(
@@ -174,7 +147,6 @@ export async function importBookIfNeeded(bookIndex: number): Promise<boolean> {
         chapter: v.chapter,
         verse: v.section,
         content: v.content,
-        kjv: kjvVerses.get(`${v.chapter}:${v.section}`) || null,
       })),
     });
 

@@ -10,9 +10,9 @@ async function seed() {
   await prisma.book.create({ data: { id: 2, name: "测试卷二", chapters: 1 } });
   await prisma.verse.createMany({
     data: [
-      { id: 101, bookId: 1, chapter: 1, verse: 1, content: "经101", kjv: null },
-      { id: 102, bookId: 1, chapter: 1, verse: 2, content: "经102", kjv: null },
-      { id: 201, bookId: 2, chapter: 1, verse: 1, content: "经201", kjv: null },
+      { id: 101, bookId: 1, chapter: 1, verse: 1, content: "经101" },
+      { id: 102, bookId: 1, chapter: 1, verse: 2, content: "经102" },
+      { id: 201, bookId: 2, chapter: 1, verse: 1, content: "经201" },
     ],
   });
 }

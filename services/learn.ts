@@ -68,7 +68,6 @@ export function toTask(card: {
     chapter: number;
     verse: number;
     content: string;
-    kjv: string | null;
     book: { name: string };
   };
 }): TaskData {
@@ -79,7 +78,6 @@ export function toTask(card: {
     chapter: card.verse.chapter,
     verse: card.verse.verse,
     content: card.verse.content,
-    kjv: card.verse.kjv,
     cardId: card.id,
     cardState: card.state,
     cardStability: card.stability,
@@ -138,7 +136,6 @@ function toPassageTask(group: TaskData[]): TaskData {
     verse: firstVerse.verse,
     verseEnd: lastVerse.verse,
     content: verses.map((v) => v.content).join(""),
-    kjv: null,
     isPassage: true,
     cardIds: verses.map((v) => v.cardId),
     // 结果页按节分行展示差异用（组内按节号升序）
@@ -223,7 +220,7 @@ export async function getTodayTasks(userId: number, now: Date = new Date()) {
   if (plan.reciteMode === "passage") {
     const size = Math.max(2, plan.passageSize || 5);
     // 复习组在前、新卡组在后；各自按“同章连续”分组，不把复习和新卡混在一组。
-    // 节号不连续被断开；落单（组内只有 1 节）的回退为普通单节任务，保留 KJV 对照。
+    // 节号不连续被断开；落单（组内只有 1 节）的回退为普通单节任务。
     const passages = [
       ...groupTasksByReciteMode(reviewTasks, "passage", size),
       ...groupTasksByReciteMode(newTasks, "passage", size),

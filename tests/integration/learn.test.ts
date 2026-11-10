@@ -165,10 +165,10 @@ describe("每日新卡配额（introducedAt 首次引入计数）", () => {
     await prisma.book.create({ data: { id: 1, name: "测试卷一", chapters: 3 } });
     await prisma.verse.createMany({
       data: [
-        { id: 301, bookId: 1, chapter: 3, verse: 1, content: "经301", kjv: null },
-        { id: 302, bookId: 1, chapter: 3, verse: 2, content: "经302", kjv: null },
-        { id: 303, bookId: 1, chapter: 3, verse: 3, content: "经303", kjv: null },
-        { id: 304, bookId: 1, chapter: 3, verse: 4, content: "经304", kjv: null },
+        { id: 301, bookId: 1, chapter: 3, verse: 1, content: "经301" },
+        { id: 302, bookId: 1, chapter: 3, verse: 2, content: "经302" },
+        { id: 303, bookId: 1, chapter: 3, verse: 3, content: "经303" },
+        { id: 304, bookId: 1, chapter: 3, verse: 4, content: "经304" },
       ],
     });
     await prisma.plan.create({ data: { id: 1, userId: ALICE_ID, bookId: 1, versesPerDay: 2, status: "active", reciteMode: "single", passageSize: 5 } });

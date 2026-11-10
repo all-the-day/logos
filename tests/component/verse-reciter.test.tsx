@@ -24,7 +24,6 @@ const verse = {
   chapter: 3,
   verse: 23,
   content: "因为众人都犯了罪，亏缺了神的荣耀。",
-  kjv: null,
 };
 
 function renderReciter(options?: { asrEnabled?: boolean; fillMode?: boolean }) {

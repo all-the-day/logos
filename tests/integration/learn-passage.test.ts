@@ -14,7 +14,6 @@ async function seedPassage(size = 5) {
       chapter: 1,
       verse: v,
       content: `第${v}节经文`,
-      kjv: null,
     })),
   });
   await prisma.card.createMany({

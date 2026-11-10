@@ -436,7 +436,6 @@ export default function LearnClient({ plan, tasks, asrEnabled = false, practice 
                 ? "下一组"
                 : "下一节"
           }
-          verseId={isPassageTask ? undefined : task.id}
           submitted={submitted}
           commitError={commitError}
           onRetry={handleRetryCurrent}

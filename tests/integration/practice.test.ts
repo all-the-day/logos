@@ -35,11 +35,10 @@ async function seedPractice() {
         chapter: 4,
         verse: v,
         content: `第${v}节`,
-        kjv: null,
       })),
       // 篇首标题（恢复本诗篇的 section=0）与正文第 1 节
-      { id: 5100, bookId: BOOK_ID, chapter: 1, verse: 0, content: "篇首标题", kjv: null },
-      { id: 5101, bookId: BOOK_ID, chapter: 1, verse: 1, content: "一章一节", kjv: null },
+      { id: 5100, bookId: BOOK_ID, chapter: 1, verse: 0, content: "篇首标题" },
+      { id: 5101, bookId: BOOK_ID, chapter: 1, verse: 1, content: "一章一节" },
       // 51 节：超过单次上限
       ...Array.from({ length: 51 }, (_, i) => ({
         id: 5200 + i + 1,
@@ -47,7 +46,6 @@ async function seedPractice() {
         chapter: 5,
         verse: i + 1,
         content: `五章${i + 1}节`,
-        kjv: null,
       })),
       // 缺第 50 节：跨度 51，实际 50 节
       ...[...Array.from({ length: 49 }, (_, i) => i + 1), 51].map((v) => ({
@@ -56,7 +54,6 @@ async function seedPractice() {
         chapter: 6,
         verse: v,
         content: `六章${v}节`,
-        kjv: null,
       })),
     ],
   });

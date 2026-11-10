@@ -17,6 +17,7 @@
     "db:generate": "prisma generate",
     "db:push": "prisma db push",
     "db:seed": "prisma db seed",
+    "db:outline": "tsx scripts/sync-outlines.ts",
     "db:studio": "prisma studio",
     "feedback:pull": "tsx tools/feedback/pull.ts",
     "feedback:close": "tsx tools/feedback/close.ts"

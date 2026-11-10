@@ -7,7 +7,7 @@ async function seed() {
   await clearDb();
   await prisma.user.create({ data: { id: 1, username: "alice", name: "爱丽丝", passwordHash: "x" } });
   await prisma.book.create({ data: { id: 1, name: "测试卷一", chapters: 1 } });
-  await prisma.verse.create({ data: { id: 101, bookId: 1, chapter: 1, verse: 1, content: "经101", kjv: null } });
+  await prisma.verse.create({ data: { id: 101, bookId: 1, chapter: 1, verse: 1, content: "经101" } });
   await prisma.card.create({ data: { userId: 1, verseId: 101 } }); // state 默认 new
 }
 

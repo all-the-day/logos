@@ -44,7 +44,6 @@ function makeTask(overrides: Partial<TaskData>): TaskData {
     chapter: 1,
     verse: 1,
     content: "",
-    kjv: null,
     cardId: 1,
     cardState: "review",
     cardStability: 2,

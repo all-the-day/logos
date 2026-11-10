@@ -25,7 +25,7 @@ pm2（shared/ecosystem.config.js，跑 current/server.js:3001）→ Caddy → lo
 | `shared/.env` | **运行时环境变量的唯一真源**（至少包含 `DATABASE_URL`） |
 | `shared/ecosystem.config.js` | 每次部署由脚本从产物同步 |
 | `incoming/` | 上传的 tarball 落地处 |
-| `shared/data/` | 经文源库（`bible.db` / `bible_kjv.db`），供 `current/data` 软链引用；不入 git |
+| `shared/data/` | 经文源库（`bible.db`），供 `current/data` 软链引用；不入 git |
 | `prisma/dev.db` | SQLite 数据库，**保持在旧位置，不在 releases 里，部署永远不会碰到** |
 
 ## 一次性设置（服务器上执行，只需一次）
@@ -45,10 +45,10 @@ cp .env ".env.bak-$(date +%Y%m%d-%H%M%S)"
 ```bash
 mkdir -p /root/logos/{releases,shared,incoming,shared/data}
 cp -a /root/logos/data/. /root/logos/shared/data/
-ls -lh /root/logos/shared/data/bible.db /root/logos/shared/data/bible_kjv.db
+ls -lh /root/logos/shared/data/bible.db
 ```
 
-> `data/*.db` 不入 git，CI 构建产物里没有这两个文件；部署脚本会把 `current/data` 软链到 `shared/data`。漏了这一步，管理员“导入书卷”会在新版本里失效。
+> `data/*.db` 不入 git，CI 构建产物里没有该文件；部署脚本会把 `current/data` 软链到 `shared/data`。漏了这一步，管理员“导入书卷”会在新版本里失效。
 
 3. **设置运行时环境变量**（关键：`DATABASE_URL` 必须用绝对路径）：
 
@@ -158,6 +158,15 @@ DATABASE_URL="file:/root/logos/prisma/dev.db" ./node_modules/.bin/prisma db push
 ```
 
 旧 checkout 里的 `node_modules` 只用于 Prisma CLI，**不要**在这里跑 `npm install` / `next build`。如果旧 checkout 已被清理，改为在本地导出 schema 后按变更计划处理，不要在服务器上重新安装依赖。
+
+`db push` 之后如果本次改动涉及**纲目**（`Outline` 表，`/outline` 背纲目用），还要补一次纲目同步，否则 `/outline` 书卷列表为空：
+
+```bash
+cd <旧 checkout>   # 需要 data/bible.db 与 node_modules/tsx
+DATABASE_URL="file:/root/logos/prisma/dev.db" npm run db:outline
+```
+
+`db:outline` 只重建 `Outline` 表（整卷 delete + create），不碰经文、卡片、用户数据；重复执行结果一致。若同一 checkout 也负责经文导入，`npm run db:seed` 会顺带同步纲目。
 
 ## 注意事项
 

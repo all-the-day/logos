@@ -15,7 +15,6 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import {
   BookOpen,
   Layers,
-  StickyNote,
   CalendarCheck,
 } from "lucide-react";
 import { useToast } from "@/components/ToastProvider";
@@ -140,7 +139,7 @@ export default function SettingsClient({ user, version }: { user: { id: number; 
 
             <TabsContent value="backup" className="pt-4 space-y-2">
               <p className="text-xs text-muted-foreground">
-                导出全部卡片、笔记、签到与计划为 JSON 文件，可用于迁移或存档。
+                导出全部卡片、签到与计划为 JSON 文件，可用于迁移或存档。
               </p>
               <Button className="w-full" variant="outline"
                 onClick={handleExport} disabled={exporting}>
@@ -168,7 +167,7 @@ export default function SettingsClient({ user, version }: { user: { id: number; 
 
             <TabsContent value="clear" className="pt-4 space-y-2">
               <p className="text-xs text-muted-foreground">
-                清空全部卡片、笔记、签到与计划，不可恢复。建议先导出备份。
+                清空全部卡片、签到与计划，不可恢复。建议先导出备份。
               </p>
               <Button className="w-full" variant="outline"
                 onClick={() => setClearOpen(true)}>
@@ -208,7 +207,7 @@ export default function SettingsClient({ user, version }: { user: { id: number; 
 }
 
 function StatsCard() {
-  const [stats, setStats] = useState<{ verses?: number; cards?: number; notes?: number; checkins?: number } | null>(null);
+  const [stats, setStats] = useState<{ verses?: number; cards?: number; checkins?: number } | null>(null);
 
   useEffect(() => {
     fetch("/api/stats")
@@ -222,7 +221,7 @@ function StatsCard() {
       <CardHeader><CardTitle>数据统计</CardTitle></CardHeader>
       <CardContent>
         {stats ? (
-          <div className="grid grid-cols-2 gap-3 text-sm">
+          <div className="grid grid-cols-3 gap-3 text-sm">
             <div className="p-2.5 rounded-md bg-secondary/50">
               <BookOpen className="w-4 h-4 text-muted-foreground mb-1" />
               <span className="text-muted-foreground">经文</span>
@@ -232,11 +231,6 @@ function StatsCard() {
               <Layers className="w-4 h-4 text-muted-foreground mb-1" />
               <span className="text-muted-foreground">卡片</span>
               <p className="font-medium">{stats.cards} 张</p>
-            </div>
-            <div className="p-2.5 rounded-md bg-secondary/50">
-              <StickyNote className="w-4 h-4 text-muted-foreground mb-1" />
-              <span className="text-muted-foreground">笔记</span>
-              <p className="font-medium">{stats.notes} 条</p>
             </div>
             <div className="p-2.5 rounded-md bg-secondary/50">
               <CalendarCheck className="w-4 h-4 text-muted-foreground mb-1" />

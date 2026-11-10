@@ -18,7 +18,6 @@ export interface DailyVerse {
   chapter: number;
   section: number;
   content: string;
-  kjv: string;
   reference: string;
 }
 
@@ -52,7 +51,6 @@ export async function getDailyVerse(
     chapter: verse.chapter,
     section: verse.verse,
     content: verse.content,
-    kjv: verse.kjv || "",
     reference: `${book.name} ${verse.chapter}:${verse.verse}`,
   };
 }

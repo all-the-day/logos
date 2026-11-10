@@ -269,6 +269,9 @@ export default function PlanClient({
           <Link href="/practice" className={cn(buttonVariants({ variant: "outline" }))}>
             自由练习
           </Link>
+          <Link href="/outline" className={cn(buttonVariants({ variant: "outline" }))}>
+            背纲目
+          </Link>
         </div>
       </div>
     );
@@ -436,6 +439,29 @@ export default function PlanClient({
                 <path d="M5 12h14" />
                 <path d="m12 5 7 7-7 7" />
               </svg>
+            </Link>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* 背纲目入口：按卷串背经文章节标题，独立于计划与复习安排 */}
+      <Card>
+        <CardContent className="pt-4">
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <h2 className="text-sm font-medium">背纲目</h2>
+              <div className="text-xs text-muted-foreground">
+                串背{book ? `《${book.name}》` : "本书"}的章节纲目，可选背到第几层
+              </div>
+            </div>
+            <Link
+              href="/outline"
+              className={cn(
+                buttonVariants({ variant: "outline", size: "sm" }),
+                "relative after:absolute after:-inset-2 after:content-['']"
+              )}
+            >
+              选择层级
             </Link>
           </div>
         </CardContent>

@@ -21,7 +21,6 @@ const task: TaskData = {
   chapter: 4,
   verse: 15,
   content: "第15节经文",
-  kjv: null,
   cardId: 7,
   cardState: "new",
   cardStability: 2,

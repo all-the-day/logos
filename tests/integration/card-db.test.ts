@@ -11,8 +11,8 @@ async function seedDueFixture() {
   await prisma.book.create({ data: { id: 1, name: "测试卷一", chapters: 1 } });
   await prisma.verse.createMany({
     data: [
-      { id: 101, bookId: 1, chapter: 1, verse: 1, content: "经101", kjv: null },
-      { id: 102, bookId: 1, chapter: 1, verse: 2, content: "经102", kjv: null },
+      { id: 101, bookId: 1, chapter: 1, verse: 1, content: "经101" },
+      { id: 102, bookId: 1, chapter: 1, verse: 2, content: "经102" },
     ],
   });
   // 到期复习卡

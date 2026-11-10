@@ -26,7 +26,6 @@ const day = (n: number) => new Date(FIXED_NOW.getTime() + n * DAY_MS);
 export async function clearDb() {
   await prisma.card.deleteMany();
   await prisma.plan.deleteMany();
-  await prisma.note.deleteMany();
   await prisma.checkin.deleteMany();
   await prisma.annotation.deleteMany();
   await prisma.verse.deleteMany();
@@ -75,7 +74,7 @@ export async function seedBase() {
     { id: 402, bookId: 2, chapter: 1, verse: 2 },
   ];
   await prisma.verse.createMany({
-    data: verses.map((v) => ({ ...v, content: `测试经文${v.id}`, kjv: null })),
+    data: verses.map((v) => ({ ...v, content: `测试经文${v.id}` })),
   });
 
   await prisma.plan.create({ data: { id: 1, userId: ALICE_ID, bookId: 1, versesPerDay: 2, status: "active", reciteMode: "single", passageSize: 5 } });
@@ -131,7 +130,7 @@ export async function seedWithManyDueReviews(extraCount: number) {
     });
   }
   await prisma.verse.createMany({
-    data: verses.map((v) => ({ ...v, content: `测试经文${v.id}`, kjv: null })),
+    data: verses.map((v) => ({ ...v, content: `测试经文${v.id}` })),
   });
   await prisma.card.createMany({ data: cards });
 }

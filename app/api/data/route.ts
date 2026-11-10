@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import * as planDb from "@/db/plan";
 import * as cardDb from "@/db/card";
-import * as noteDb from "@/db/note";
 import * as checkinDb from "@/db/checkin";
 import { requireUser } from "@/lib/auth";
 import { parseDateInput } from "@/lib/date";
@@ -13,10 +12,9 @@ export async function GET() {
   try {
     const plan = await planDb.getActivePlan(user.id);
     const cards = await cardDb.getAllCards(user.id);
-    const notes = await noteDb.getAllNotes(user.id);
     const checkins = await checkinDb.getAllCheckins(user.id);
 
-    const data = { plan, cards, notes, checkins, exportedAt: new Date().toISOString() };
+    const data = { plan, cards, checkins, exportedAt: new Date().toISOString() };
     return NextResponse.json(data);
   } catch (error) {
     const msg = error instanceof Error ? error.message : "导出失败";
@@ -75,15 +73,7 @@ export async function POST(request: Request) {
       }
     }
 
-    if (data.notes && Array.isArray(data.notes)) {
-      for (const n of data.notes) {
-        if (!n.verseId || !n.content) continue;
-        try {
-          await noteDb.createNote(user.id, n.verseId, n.content);
-        } catch { /* skip duplicates */ }
-      }
-    }
-
+    // 旧备份可能含 notes 字段：笔记功能已移除，静默忽略，保证旧文件仍可导入
     if (data.checkins && Array.isArray(data.checkins)) {
       for (const c of data.checkins) {
         if (!c.date) continue;
@@ -106,7 +96,6 @@ export async function DELETE() {
 
   try {
     await cardDb.deleteAllCards(user.id);
-    await noteDb.deleteAllNotes(user.id);
     await checkinDb.deleteAllCheckins(user.id);
     await planDb.deleteAllPlans(user.id);
     return NextResponse.json({ success: true });

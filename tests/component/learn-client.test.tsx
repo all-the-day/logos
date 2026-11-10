@@ -28,7 +28,7 @@ const plan: PlanInfo = {
 
 function makeTask(overrides: Partial<TaskData>): TaskData {
   return {
-    id: 0, bookId: 1, bookName: "罗马书", chapter: 1, verse: 0, content: "", kjv: null,
+    id: 0, bookId: 1, bookName: "罗马书", chapter: 1, verse: 0, content: "",
     cardId: 0, cardState: "new", cardStability: 2, cardDifficulty: 5,
     cardReps: 0, cardLapses: 0, cardLastReview: null, cardDue: new Date(),
     ...overrides,

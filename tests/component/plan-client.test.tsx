@@ -44,7 +44,6 @@ function renderPlan(overrides: {
               book: "哥林多前书",
               chapter: 11,
               section: 19,
-              kjv: "For there must be also heresies among you",
               reference: "哥林多前书 11:19",
             }
           : overrides.dailyVerse

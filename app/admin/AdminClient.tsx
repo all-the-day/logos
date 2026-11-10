@@ -243,7 +243,7 @@ function ImportBooksCard() {
         </p>
         {importing && (
           <div className="flex items-center gap-2 text-sm text-muted-foreground py-2">
-            <span className="animate-spin inline-block">⟳</span> 正在导入经文、注解和 KJV 对照...
+            <span className="animate-spin inline-block">⟳</span> 正在导入经文与注解...
           </div>
         )}
         {notImported.length === 0 ? (

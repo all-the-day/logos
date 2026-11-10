@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { compareVerseLines, generateFillBlanks } from "@/lib/compare";
+import DiffSpans from "@/components/DiffSpans";
 import { cn } from "@/lib/utils";
 import {
   createRecorder,
@@ -12,7 +13,6 @@ import {
   MAX_RECORD_SECONDS,
   type Recorder,
 } from "@/lib/audio/recorder";
-import VerseNotes from "./VerseNotes";
 import type { DiffSegment } from "@/lib/compare";
 
 // ─── Shared types ─────────────────────────────────────────
@@ -23,7 +23,6 @@ export interface VerseRef {
   chapter: number;
   verse: number;
   content: string;
-  kjv: string | null;
   /** 连背任务的末节：有值时经节引用显示为区间（如 4:15-19） */
   verseEnd?: number;
   /** 连背组内每节原文：结果页据此按节分行展示差异 */
@@ -37,25 +36,6 @@ export function verseRefLabel(verse: VerseRef): string {
     : `${verse.bookName} ${verse.chapter}:${verse.verse}`;
 }
 
-/** 差异分段渲染（单节与连背按节共用） */
-function DiffSpans({ segments }: { segments: DiffSegment[] }) {
-  return (
-    <>
-      {segments.map((seg, i) => {
-        switch (seg.tag) {
-          case "correct":
-            return <span key={i} className="text-green-600">{seg.text}</span>;
-          case "wrong":
-            return <span key={i} className="text-red-500 line-through">{seg.original}</span>;
-          case "missing":
-            return <span key={i} className="text-orange-400 bg-orange-50 px-0.5">{seg.text}</span>;
-          case "extra":
-            return <span key={i} className="text-red-400 bg-red-50 px-0.5">{seg.text}</span>;
-        }
-      })}
-    </>
-  );
-}
 
 /** 比对颜色图例：用与正文一致的样式自解释（绿=正确 / 橙底=漏字 / 红删除线=错字 / 红底=多字） */
 function DiffLegend() {
@@ -496,7 +476,6 @@ export function VerseResult({
   passed,
   onNext,
   nextLabel,
-  verseId,
   submitted,
   commitError,
   onRetry,
@@ -509,7 +488,6 @@ export function VerseResult({
   /** 通过后点它：入库评分并进入下一项（最后一项即结束） */
   onNext: () => void | Promise<void>;
   nextLabel?: string;
-  verseId?: number;
   /** 用户实际提交用于比对的文本（反馈 #13：结果页展示"你的提交"） */
   submitted?: string;
   /** 入库失败提示 */
@@ -619,8 +597,6 @@ export function VerseResult({
           )}
         </CardContent>
       </Card>
-
-      {verseId && <VerseNotes verseId={verseId} />}
     </div>
   );
 }
