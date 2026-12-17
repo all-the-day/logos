@@ -4,13 +4,13 @@
  * 不依赖 Prisma / React，便于单测。所有服务于「背什么、怎么分组、对错怎么算」的
  * 判断都收敛在这里，页面与 service 只做取数与编排。
  */
-import { compareVerse, type DiffSegment } from "./compare";
+import { compareVerse, normalize, type DiffSegment } from "./compare";
 
 /** 全角空格：原始纲目行用 U+3000 分隔「编号 / 标题 / 经节范围」 */
 const SEP = "\u3000";
 
-/** 经节范围段：一18～三20 / 1～27 / 二19～25，四1～六7 */
-const RANGE_RE = /^[0-9一二三四五六七八九十百千零〇]{1,6}[0-9]{0,3}\s*[～~]/;
+/** 经节范围尾段：要求范围符号两侧均有数字，兼容书卷缩写、全角数字、空格与逗号 */
+const RANGE_RE = /^[^\n]*[0-9０-９一二三四五六七八九十百千零〇][^\n]*[～~][^\n]*[0-9０-９一二三四五六七八九十百千零〇][^\n]*$/;
 
 /**
  * 编号 token：壹贰叁 / 一 / 十二 / 3 / a / ㈠ / （1） / 卷一。
@@ -262,11 +262,14 @@ export function compareOutlineSubmission(
     const target = stripOutlineDecor(parsed.title);
     const line = userLines[i] ?? "";
     const result = compareVerse(stripOutlineDecor(line), target);
-    const hit = result.segments
-      .filter((s) => s.tag === "correct")
-      .reduce((n, s) => n + (s.text?.length ?? 0), 0);
+    // 计分只看 compareVerse 归一化（忽略标点/空白）后的结果：它内部的 accuracy 分母是
+    // 忽略标点与空白后的目标长度，直接用 result.accuracy 做字数加权即可。旧实现用未归一化的
+    // segments 数对字、分母却用含标点的 target.length，标题里的「，」「、」等会被算成
+    // "漏字"，逐行全对整体也可能掉到 90% 以下。
+    const normalizedTarget = normalize(target, true);
+    const hit = result.accuracy * normalizedTarget.length;
     correct += hit;
-    total += target.length;
+    total += normalizedTarget.length;
     lines.push({
       line,
       target,

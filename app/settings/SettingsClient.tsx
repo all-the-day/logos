@@ -67,12 +67,21 @@ export default function SettingsClient({ user, version }: { user: { id: number; 
         return;
       }
       const data = JSON.parse(text);
-      await fetch("/api/data", {
+      const res = await fetch("/api/data", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(data),
       });
-      toast("导入成功", "success");
+      const result = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast(typeof result.error === "string" ? result.error : "导入失败，请检查文件格式", "error");
+        return;
+      }
+      const skippedCards = Number(result.skippedCards ?? 0);
+      toast(
+        skippedCards > 0 ? `导入完成，${skippedCards} 张卡片未能恢复` : "导入成功",
+        skippedCards > 0 ? "error" : "success"
+      );
       setTimeout(() => window.location.reload(), 1000);
     } catch {
       toast("导入失败，请检查文件格式", "error");

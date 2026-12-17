@@ -66,10 +66,10 @@ describe("compareVerse 差异类型", () => {
     expect(r.segments).toEqual([{ tag: "missing", text: "太初有道" }]);
   });
 
-  it("空原文：准确率 1，无差异段", () => {
+  it("空原文且有输入：准确率 0，整段标记为多字", () => {
     const r = compareVerse("太初有道", "");
-    expect(r.accuracy).toBe(1);
-    expect(r.segments).toEqual([]);
+    expect(r.accuracy).toBe(0);
+    expect(r.segments).toEqual([{ tag: "extra", text: "太初有道" }]);
   });
 });
 
@@ -118,15 +118,10 @@ describe("compareVerse 歧义与还原", () => {
     }
   });
 
-  // 已知缺陷记录（P0 不改业务算法，供后续决策）：
-  // compareVerse 原文为空时返回 { segments: [], accuracy: 1.0 }，用户输入被整个丢弃。
-  // 真实经节不会为空，但语义上"原文为空 + 用户有输入"不应判为完全正确。
-  // it.fails：当前行为下断言失败（期望通过测试转红）→ 套件仍绿；
-  // 未来修复后 Vitest 会提示"不再失败"，届时移除 .fails 即可。
-  it.fails("空原文不应丢弃用户输入并返回 100% 准确率", () => {
+  it("空原文不应丢弃用户输入并返回 100% 准确率", () => {
     const result = compareVerse("多余内容", "");
-    expect(result.accuracy).not.toBe(1);
-    expect(result.segments).not.toHaveLength(0);
+    expect(result.accuracy).toBe(0);
+    expect(result.segments).toEqual([{ tag: "extra", text: "多余内容" }]);
   });
 });
 
@@ -137,6 +132,14 @@ describe("generateFillBlanks", () => {
     expect(generateFillBlanks(text, 0.33).blanks.length).toBe(3);
     expect(generateFillBlanks(text, 0.2).blanks.length).toBe(2);
     expect(generateFillBlanks(text, 0.1).blanks.length).toBe(1);
+  });
+
+  it("短经节在所有密度下至少挖出一字", () => {
+    for (const density of [0.1, 0.2, 0.33, 0.5]) {
+      const result = generateFillBlanks("耶稣哭了", density);
+      expect(result.blanks.length).toBeGreaterThan(0);
+      expect(result.display).toContain("___");
+    }
   });
 
   it("空白字符保留在 display 中，不参与挖空", () => {

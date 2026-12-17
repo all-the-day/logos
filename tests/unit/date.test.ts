@@ -4,6 +4,8 @@ import {
   getDateString,
   getTodayLabel,
   isWeekday,
+  isValidDateString,
+  parseBackupDateInput,
   parseDateInput,
 } from "@/lib/date";
 
@@ -70,6 +72,23 @@ describe("isWeekday", () => {
   });
 });
 
+describe("备份日期校验", () => {
+  it("严格校验真实日历日期并允许闰日", () => {
+    expect(isValidDateString("2024-02-29")).toBe(true);
+    expect(isValidDateString("2026-02-30")).toBe(false);
+    expect(isValidDateString("2026-13-01")).toBe(false);
+    expect(isValidDateString("0000-01-01")).toBe(false);
+    expect(isValidDateString("2026-2-01")).toBe(false);
+  });
+
+  it("解析 ISO 日期时拒绝日历溢出并保留合法时间戳", () => {
+    const iso = "2026-12-18T02:00:00.000Z";
+    expect(parseBackupDateInput(iso)?.toISOString()).toBe(iso);
+    expect(parseBackupDateInput("2026-02-30T00:00:00.000Z")).toBeNull();
+    expect(parseBackupDateInput("2026-02-30")).toBeNull();
+    expect(parseBackupDateInput(1786089600000)?.getTime()).toBe(1786089600000);
+  });
+});
 describe("parseDateInput（API 边界日期校验）", () => {
   it("合法字符串/数字/Date 返回 Date", () => {
     const iso = "2026-08-07T04:00:00.000Z";

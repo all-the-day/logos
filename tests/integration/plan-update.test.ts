@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach } from "vitest";
 import { prisma } from "@/lib/prisma";
 import { clearDb } from "@/tests/fixtures/seed-test";
 import { updatePlan, ensureCardsForBook, initializePlan } from "@/services/plan";
+import { getTodayTasks } from "@/services/learn";
 
 async function seed() {
   await clearDb();
@@ -13,6 +14,7 @@ async function seed() {
       { id: 101, bookId: 1, chapter: 1, verse: 1, content: "经101" },
       { id: 102, bookId: 1, chapter: 1, verse: 2, content: "经102" },
       { id: 201, bookId: 2, chapter: 1, verse: 1, content: "经201" },
+      { id: 202, bookId: 2, chapter: 1, verse: 0, content: "篇首标题" },
     ],
   });
 }
@@ -55,6 +57,18 @@ describe("updatePlan / ensureCardsForBook（修改计划）", () => {
     const again = await ensureCardsForBook(1, 1);
     expect(again).toBe(0);
     expect(await prisma.card.count({ where: { userId: 1 } })).toBe(2);
+  });
+
+  it("诗篇篇首标题 verse=0 不建学习卡，也不进入新卡队列", async () => {
+    await initializePlan(1, 2, 3);
+
+    const created = await ensureCardsForBook(1, 2);
+    expect(created).toBe(1);
+    const cards = await prisma.card.findMany({ where: { userId: 1 } });
+    expect(cards.map((card) => card.verseId)).toEqual([201]);
+
+    const { tasks } = await getTodayTasks(1);
+    expect(tasks.map((task) => task.id)).toEqual([201]);
   });
 
   it("无活动计划时 updatePlan 返回 null", async () => {

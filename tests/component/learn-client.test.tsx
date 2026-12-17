@@ -112,6 +112,19 @@ describe("LearnClient 跨节状态隔离（复现：上一节的输入/比对残
     expect(await screen.findByText("今日任务已完成！")).toBeInTheDocument();
   });
 
+  it("多章任务不显示章节快速跳转，学习只能顺序推进", () => {
+    const multiChapterTasks = [
+      makeTask({ id: 111, chapter: 1, verse: 1, content: "第一章经文", cardId: 11 }),
+      makeTask({ id: 112, chapter: 2, verse: 1, content: "第二章经文", cardId: 12 }),
+    ];
+    render(<LearnClient plan={plan} tasks={multiChapterTasks} />);
+
+    // 新卡查看态只保留当前任务的开始入口，不提供能跳过任务的章节按钮。
+    expect(screen.queryByText("快速跳转")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "1 (1)" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "2 (1)" })).not.toBeInTheDocument();
+  });
+
   it("未通过：顶部只显示「重新练习」，点击后原地重背同一节", async () => {
     const user = userEvent.setup();
     render(<LearnClient plan={plan} tasks={tasks} />);
@@ -135,6 +148,125 @@ describe("LearnClient 跨节状态隔离（复现：上一节的输入/比对残
     await user.keyboard("{Enter}");
     expect(await screen.findByRole("button", { name: "通过，下一节" })).toBeInTheDocument();
     expect(screen.getByText("首答通过 0")).toBeInTheDocument();
+  });
+
+  it("未通过结果页按 Space 不前进、不结束、不写库", async () => {
+    const user = userEvent.setup();
+    render(<LearnClient plan={plan} tasks={tasks} />);
+
+    // 任务 1：只背出 4/5 字（80%），未通过
+    await user.type(screen.getByPlaceholderText("在此输入经文..."), "第一节经");
+    await user.keyboard("{Enter}");
+    expect(screen.getByText("准确率 80%")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "未通过，重新练习" })).toBeInTheDocument();
+
+    // Space：仍是同一节结果页，没有入库
+    await user.keyboard(" ");
+    expect(screen.getByRole("button", { name: "未通过，重新练习" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "罗马书 1:1" })).toBeInTheDocument();
+    const fetchMock = globalThis.fetch as unknown as ReturnType<typeof vi.fn>;
+    expect(
+      fetchMock.mock.calls.filter(
+        (call) => String(call[0]) === "/api/card" && String((call[1] as RequestInit)?.method) === "POST"
+      )
+    ).toHaveLength(0);
+
+    // 输入框获得焦点时按 Space（普通按键被拦截，不会变成前进）
+    const textarea = screen.queryByPlaceholderText("在此输入经文...");
+    if (textarea) {
+      await user.click(textarea);
+      await user.keyboard(" ");
+      expect(screen.getByRole("button", { name: "未通过，重新练习" })).toBeInTheDocument();
+    }
+  });
+
+  it("结果页 Space 不覆盖聚焦按钮的原生动作", async () => {
+    const user = userEvent.setup();
+    render(<LearnClient plan={plan} tasks={tasks} />);
+
+    await user.type(screen.getByPlaceholderText("在此输入经文..."), "第一节经");
+    await user.keyboard("{Enter}");
+    const failedRetry = screen.getByRole("button", { name: "未通过，重新练习" });
+    failedRetry.focus();
+    await user.keyboard(" ");
+    expect(screen.getByPlaceholderText("在此输入经文...")).toHaveValue("");
+
+    await user.type(screen.getByPlaceholderText("在此输入经文..."), "第一节经文");
+    await user.keyboard("{Enter}");
+    const passedRetry = screen.getByRole("button", { name: "通过，再练一遍" });
+    passedRetry.focus();
+    await user.keyboard(" ");
+    expect(screen.getByPlaceholderText("在此输入经文...")).toHaveValue("");
+
+    const fetchMock = globalThis.fetch as unknown as ReturnType<typeof vi.fn>;
+    expect(
+      fetchMock.mock.calls.some(
+        (call) => String(call[0]) === "/api/card" && String((call[1] as RequestInit)?.method) === "POST"
+      )
+    ).toBe(false);
+  });
+
+  it("最后一项未通过时按 Space 不结束会话；通过后 Space 才前进并入库", async () => {
+    const user = userEvent.setup();
+    render(<LearnClient plan={plan} tasks={tasks} />);
+
+    // 任务 1（80% 未通过）→ Space 不前进
+    await user.type(screen.getByPlaceholderText("在此输入经文..."), "第一节经");
+    await user.keyboard("{Enter}");
+    await user.keyboard(" ");
+    expect(screen.getByRole("heading", { name: "罗马书 1:1" })).toBeInTheDocument();
+
+    // 重练并通过 → 点「下一节」到任务 2
+    await user.click(screen.getByRole("button", { name: /重新练习/ }));
+    await user.type(screen.getByPlaceholderText("在此输入经文..."), "第一节经文");
+    await user.keyboard("{Enter}");
+    await user.click(await screen.findByRole("button", { name: "通过，下一节" }));
+    await screen.findByRole("heading", { name: "罗马书 1:2" });
+
+    // 任务 2（最后一项）：先查看到背诵
+    await user.click(screen.getByRole("button", { name: /开始背诵/ }));
+    // 未通过（只写 3/5 字 = 60%）→ Space 不得结束会话
+    await user.type(screen.getByPlaceholderText("在此输入经文..."), "第二节");
+    await user.keyboard("{Enter}");
+    expect(screen.getByRole("button", { name: "未通过，重新练习" })).toBeInTheDocument();
+    await user.keyboard(" ");
+    expect(screen.getByRole("button", { name: "未通过，重新练习" })).toBeInTheDocument();
+    expect(screen.queryByText("今日任务已完成！")).not.toBeInTheDocument();
+
+    // 重新练习并通过 → 结果页按 Space 等于点「完成学习」
+    await user.click(screen.getByRole("button", { name: /重新练习/ }));
+    await user.type(screen.getByPlaceholderText("在此输入经文..."), "第二节经文");
+    await user.keyboard("{Enter}");
+    expect(await screen.findByRole("button", { name: "通过，完成学习" })).toBeInTheDocument();
+    await user.keyboard(" ");
+    expect(await screen.findByText("今日任务已完成！")).toBeInTheDocument();
+  });
+
+  it("新卡短经节的填空显示与提交使用同一密度，错填不会通过", async () => {
+    const user = userEvent.setup();
+    const shortNewTask = makeTask({
+      id: 103,
+      chapter: 2,
+      verse: 1,
+      content: "耶稣哭了",
+      cardId: 3,
+      cardState: "new",
+    });
+    render(<LearnClient plan={plan} tasks={[shortNewTask]} />);
+
+    await user.click(screen.getByRole("button", { name: "填空" }));
+    await user.click(screen.getByRole("button", { name: "开始背诵" }));
+    await user.type(screen.getByPlaceholderText("填空 1"), "错");
+    await user.click(screen.getByRole("button", { name: "提交" }));
+
+    expect(screen.getByText("准确率 75%")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "未通过，重新练习" })).toBeInTheDocument();
+    const fetchMock = globalThis.fetch as unknown as ReturnType<typeof vi.fn>;
+    expect(
+      fetchMock.mock.calls.some(
+        (call) => String(call[0]) === "/api/card" && String((call[1] as RequestInit)?.method) === "POST"
+      )
+    ).toBe(false);
   });
 
   it("未通过可以一直原地重练，不限次数", async () => {

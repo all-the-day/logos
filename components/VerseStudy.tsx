@@ -78,6 +78,7 @@ export function VerseViewer({
 export function VerseReciter({
   verse,
   fillMode,
+  fillDensity = 0.33,
   fillInputs,
   setFillInputs,
   userInput,
@@ -91,6 +92,7 @@ export function VerseReciter({
 }: {
   verse: VerseRef;
   fillMode: boolean;
+  fillDensity?: number;
   fillInputs: string[];
   setFillInputs: (v: string[]) => void;
   userInput: string;
@@ -422,7 +424,7 @@ export function VerseReciter({
   );
 
   if (fillMode) {
-    const blanks = generateFillBlanks(verse.content);
+    const blanks = generateFillBlanks(verse.content, fillDensity);
     return (
       <Card>
         <CardContent className="pt-6 space-y-4">

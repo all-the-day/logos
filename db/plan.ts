@@ -16,6 +16,24 @@ export async function createPlan(
   });
 }
 
+export async function replaceActivePlan(
+  userId: number,
+  bookId: number,
+  versesPerDay: number,
+  reciteMode: "single" | "passage",
+  passageSize: number
+) {
+  return prisma.$transaction(async (tx) => {
+    await tx.plan.updateMany({
+      where: { userId, status: "active" },
+      data: { status: "deleted" },
+    });
+    return tx.plan.create({
+      data: { userId, bookId, versesPerDay, reciteMode, passageSize },
+    });
+  });
+}
+
 export async function deletePlan(planId: number, userId: number) {
   return prisma.plan.update({
     where: { id: planId },

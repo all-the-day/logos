@@ -171,7 +171,11 @@ export function compareVerse(
 ): CompareResult {
   const u = normalize(userInput, ignorePunctuation);
   const o = normalize(original, ignorePunctuation);
-  if (!o) return { segments: [], accuracy: 1.0 };
+  if (!o) {
+    return u
+      ? { segments: [{ tag: "extra", text: u }], accuracy: 0 }
+      : { segments: [], accuracy: 1.0 };
+  }
   if (!u) return { segments: [{ tag: "missing", text: o }], accuracy: 0 };
 
   const dp = buildLCSMatrix(o, u);
@@ -202,6 +206,10 @@ export function generateFillBlanks(
   const blankCharIndices = new Set<number>();
   for (let i = startOffset; i < chars.length; i += step) {
     blankCharIndices.add(i);
+  }
+  // 短经节也至少挖一字，避免填空态直接展示完整原文
+  if (chars.length > 0 && blankCharIndices.size === 0) {
+    blankCharIndices.add(chars.length - 1);
   }
 
   const blanks: string[] = [];

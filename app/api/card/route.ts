@@ -1,9 +1,13 @@
 import { NextResponse } from "next/server";
 import * as cardDb from "@/db/card";
 import * as cardService from "@/services/card";
-import { RATING } from "@/lib/fsrs";
+import { RATING, type Rating } from "@/lib/fsrs";
 import { requireUser } from "@/lib/auth";
 import { parseDateInput } from "@/lib/date";
+
+function isValidCardId(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value > 0;
+}
 
 export async function POST(request: Request) {
   const user = await requireUser();
@@ -20,34 +24,50 @@ export async function POST(request: Request) {
       if (ratings.length === 0) {
         return NextResponse.json({ error: "缺少参数 (ratings)" }, { status: 400 });
       }
+      const seenCardIds = new Set<number>();
+      const parsedRatings: Array<{ cardId: number; rating: Rating }> = [];
       for (const item of ratings) {
-        if (!item?.cardId || ![RATING.AGAIN, RATING.HARD, RATING.GOOD, RATING.EASY].includes(item.rating)) {
+        if (!isValidCardId(item?.cardId) || !Number.isInteger(item?.rating)) {
+          return NextResponse.json({ error: "无效的卡片 ID 或评级" }, { status: 400 });
+        }
+        if (![RATING.AGAIN, RATING.HARD, RATING.GOOD, RATING.EASY].includes(item.rating)) {
           return NextResponse.json({ error: "无效评级" }, { status: 400 });
         }
-      }
-
-      // 先整体校验所有权，再逐卡写入：避免中途 404 造成半组已写、客户端重试时双写
-      for (const item of ratings) {
-        const existing = await cardDb.getCardById(item.cardId, user.id);
-        if (!existing) {
-          return NextResponse.json({ error: `卡片不存在: ${item.cardId}` }, { status: 404 });
+        if (seenCardIds.has(item.cardId)) {
+          return NextResponse.json({ error: `重复的卡片 ID: ${item.cardId}` }, { status: 400 });
         }
+        seenCardIds.add(item.cardId);
+        parsedRatings.push({ cardId: item.cardId, rating: item.rating as Rating });
       }
 
-      const cards = [];
-      for (const item of ratings) {
-        const result = await cardService.rateCard(user.id, item.cardId, item.rating);
-        if (!result) {
-          return NextResponse.json({ error: `卡片不存在: ${item.cardId}` }, { status: 404 });
+      // 整组读取、FSRS 计算与写入都在同一事务内：任一卡不存在/非本人/写入失败即整组回滚
+      let result: Awaited<ReturnType<typeof cardService.rateCardsAtomic>>;
+      try {
+        result = await cardService.rateCardsAtomic(user.id, parsedRatings);
+      } catch (error) {
+        console.error("批量评分写入失败，事务已回滚", error);
+        return NextResponse.json({ error: "更新卡片失败" }, { status: 500 });
+      }
+      if (!result) {
+        // 事务已回滚，定位缺失/非本人的卡片返回 404
+        for (const item of parsedRatings) {
+          const existing = await cardDb.getCardById(item.cardId, user.id);
+          if (!existing) {
+            return NextResponse.json({ error: `卡片不存在: ${item.cardId}` }, { status: 404 });
+          }
         }
-        cards.push(result.card);
+        return NextResponse.json({ error: "更新卡片失败" }, { status: 404 });
       }
 
-      return NextResponse.json({ cards });
+      return NextResponse.json({ cards: result.cards });
     }
 
     if ((!cardId && !verseId) || rating === undefined) {
       return NextResponse.json({ error: "缺少参数 (cardId 或 verseId)" }, { status: 400 });
+    }
+
+    if (cardId !== undefined && cardId !== null && !isValidCardId(cardId)) {
+      return NextResponse.json({ error: "无效的卡片 ID" }, { status: 400 });
     }
 
     if (![RATING.AGAIN, RATING.HARD, RATING.GOOD, RATING.EASY].includes(rating)) {

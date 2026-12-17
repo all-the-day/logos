@@ -313,6 +313,9 @@ export default function PlanClient({
             </Button>
           )}
           <div className="text-sm text-muted-foreground text-center">
+            今日已完成 {todayReviewed} 节
+          </div>
+          <div className="text-sm text-muted-foreground text-center">
             新卡进度 {newProgress}/{plan.versesPerDay} 节
           </div>
           <div className="h-1.5 w-full rounded-full bg-muted overflow-hidden">

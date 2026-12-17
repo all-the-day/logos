@@ -13,18 +13,27 @@ export async function getVerseById(verseId: number): Promise<VerseData | null> {
   return prisma.verse.findUnique({ where: { id: verseId } });
 }
 
+export async function getExistingVerseIds(verseIds: number[]): Promise<Set<number>> {
+  if (verseIds.length === 0) return new Set();
+  const verses = await prisma.verse.findMany({
+    where: { id: { in: verseIds } },
+    select: { id: true },
+  });
+  return new Set(verses.map((verse) => verse.id));
+}
+
 export async function getVersesByBook(
   bookId: number,
   chapter?: number
 ): Promise<VerseData[]> {
   return prisma.verse.findMany({
-    where: { bookId, ...(chapter ? { chapter } : {}) },
+    where: { bookId, verse: { gte: 1 }, ...(chapter ? { chapter } : {}) },
     orderBy: [{ chapter: "asc" }, { verse: "asc" }],
   });
 }
 
 export async function getVerseCount(bookId: number): Promise<number> {
-  return prisma.verse.count({ where: { bookId } });
+  return prisma.verse.count({ where: { bookId, verse: { gte: 1 } } });
 }
 
 /**

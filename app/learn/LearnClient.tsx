@@ -61,15 +61,6 @@ export default function LearnClient({ plan, tasks, asrEnabled = false, practice 
   const totalTasks = tasks.length;
   const isPassage = Boolean(task?.isPassage);
 
-  // Group tasks by chapter for quick navigation
-  const chapterGroups = tasks.reduce((acc, t, idx) => {
-    const ch = t.chapter;
-    if (!acc.get(ch)) acc.set(ch, { chapter: ch, firstIdx: idx, count: 0 });
-    acc.get(ch)!.count++;
-    return acc;
-  }, new Map<number, { chapter: number; firstIdx: number; count: number }>());
-  const chapters = Array.from(chapterGroups.values());
-
   const startRecite = useCallback((t: TaskData) => {
     setUserInput("");
     setSegments([]);
@@ -169,37 +160,37 @@ export default function LearnClient({ plan, tasks, asrEnabled = false, practice 
    */
   const handleNext = useCallback(async () => {
     if (!task || committingRef.current) return;
-    if (accuracy >= PASS_ACCURACY) {
-      committingRef.current = true;
-      setCommitError("");
-      try {
-        const attempts = sessionStats[task.cardId]?.attempts ?? 1;
-        // 补考通过不高于「正确」，避免反复试错拿到跟一次背对一样的间隔
-        const rating = Math.min(
-          recommendRating(accuracy),
-          attempts > 1 ? RATING.GOOD : RATING.EASY
-        );
-        const res = await fetch("/api/card", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(
-            task.isPassage && task.cardIds?.length
-              ? { ratings: task.cardIds.map((cardId) => ({ cardId, rating })) }
-              : { cardId: task.cardId, rating }
-          ),
-        });
-        if (!res.ok) {
-          console.error("评分保存失败", await res.text());
-          setCommitError("入库失败，请重试");
-          return;
-        }
-      } catch (e) {
-        console.error("评分请求异常", e);
+    // 防御：只有通过的结果页才能入库并前进；未通过必须原地重练，任何快捷键/入口都不得跳过
+    if (mode !== "result" || accuracy < PASS_ACCURACY) return;
+    committingRef.current = true;
+    setCommitError("");
+    try {
+      const attempts = sessionStats[task.cardId]?.attempts ?? 1;
+      // 补考通过不高于「正确」，避免反复试错拿到跟一次背对一样的间隔
+      const rating = Math.min(
+        recommendRating(accuracy),
+        attempts > 1 ? RATING.GOOD : RATING.EASY
+      );
+      const res = await fetch("/api/card", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(
+          task.isPassage && task.cardIds?.length
+            ? { ratings: task.cardIds.map((cardId) => ({ cardId, rating })) }
+            : { cardId: task.cardId, rating }
+        ),
+      });
+      if (!res.ok) {
+        console.error("评分保存失败", await res.text());
         setCommitError("入库失败，请重试");
         return;
-      } finally {
-        committingRef.current = false;
       }
+    } catch (e) {
+      console.error("评分请求异常", e);
+      setCommitError("入库失败，请重试");
+      return;
+    } finally {
+      committingRef.current = false;
     }
     if (currentIdx < totalTasks - 1) {
       goToTask(currentIdx + 1);
@@ -207,7 +198,7 @@ export default function LearnClient({ plan, tasks, asrEnabled = false, practice 
       // 最后一节：越界索引触发"今日任务已完成"空状态
       setCurrentIdx(totalTasks);
     }
-  }, [task, accuracy, sessionStats, currentIdx, totalTasks, goToTask]);
+  }, [task, mode, accuracy, sessionStats, currentIdx, totalTasks, goToTask]);
 
   // 复习卡初始直接进入背诵态时聚焦输入框
   useEffect(() => {
@@ -227,14 +218,16 @@ export default function LearnClient({ plan, tasks, asrEnabled = false, practice 
   // 键盘处理：keydown 只注册一次，通过 ref 读取"最新"的处理器与状态。
   // 避免切换任务后的一小段窗口内，旧监听器（闭包了上一节 task/输入）把 Enter 误接到上一节，
   // 导致"页面显示 1:4、比对却用了 1:2"的跨节串扰。
-  // 结果页只保留 Space：通过时等于「下一组」（入库并前进）。
+  // 结果页只保留 Space：通过时等于「下一组」（入库并前进）；未通过时不得前进/结束。
+  // 通过判定在 keydown 时按「最新」状态重算，而不是直接调 handleNext（它只依赖
+  // accuracy 是否 ≥ 通过线，无法区分是否真的处于通过的结果页）。
   const latest = useRef({
-    mode, voiceBusy,
+    mode, voiceBusy, passed: accuracy >= PASS_ACCURACY,
     submit: handleSubmit, next: handleNext,
   });
   useEffect(() => {
     latest.current = {
-      mode, voiceBusy,
+      mode, voiceBusy, passed: accuracy >= PASS_ACCURACY,
       submit: handleSubmit, next: handleNext,
     };
   });
@@ -253,7 +246,16 @@ export default function LearnClient({ plan, tasks, asrEnabled = false, practice 
         l.submit();
       }
       if (l.mode === "result" && (e.key === " " || e.key === "Spacebar")) {
+        const target = e.target;
+        if (
+          target instanceof HTMLElement &&
+          target.closest("button, a, input, textarea, select, [contenteditable='true'], [role='button']")
+        ) {
+          return;
+        }
         e.preventDefault();
+        // 未通过结果页只有「重新练习」：Space 不得入库、不得跳到下一项或结束
+        if (!l.passed) return;
         void l.next();
       }
     };
@@ -375,31 +377,6 @@ export default function LearnClient({ plan, tasks, asrEnabled = false, practice 
             onStart={handleStartRecite}
             showFillOption
           />
-          {/* Chapter quick nav */}
-          {chapters.length > 1 && (
-            <div className="space-y-1">
-              <p className="text-xs text-muted-foreground">快速跳转</p>
-              <div className="flex flex-wrap gap-1.5">
-                {chapters.map((ch) => {
-                  const isCurrent = ch.chapter === task.chapter;
-                  return (
-                    <button
-                      key={ch.chapter}
-                      onClick={() => goToTask(ch.firstIdx)}
-                      className={cn(
-                        "px-2.5 py-1 text-xs rounded-full border transition-colors",
-                        isCurrent
-                          ? "bg-primary text-primary-foreground border-primary"
-                          : "bg-background text-muted-foreground hover:text-foreground hover:border-foreground/30"
-                      )}
-                    >
-                      {ch.chapter} ({ch.count})
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
         </>
       )}
 
@@ -407,6 +384,7 @@ export default function LearnClient({ plan, tasks, asrEnabled = false, practice 
         <VerseReciter
           verse={task}
           fillMode={fillMode}
+          fillDensity={densityForStability(task.cardStability, task.cardState)}
           fillInputs={fillInputs}
           setFillInputs={setFillInputs}
           userInput={userInput}

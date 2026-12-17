@@ -60,6 +60,11 @@ describe("PlanClient 签到反馈", () => {
     vi.unstubAllGlobals();
   });
 
+  it("显示今天已完成的经节数", () => {
+    renderPlan();
+    expect(screen.getByText("今日已完成 2 节")).toBeInTheDocument();
+  });
+
   it("签到失败时在签到卡内显示错误，而不是静默无反应", async () => {
     vi.stubGlobal(
       "fetch",

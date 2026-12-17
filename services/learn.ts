@@ -27,7 +27,7 @@ function newWhere(userId: number, bookId: number): Prisma.CardWhereInput {
   return {
     userId,
     state: "new",
-    verse: { bookId },
+    verse: { bookId, verse: { gte: 1 } },
   };
 }
 

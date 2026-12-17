@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { PASS_ACCURACY } from "@/lib/fsrs";
 import {
   parseOutlineContent,
   buildTiers,
@@ -45,6 +46,26 @@ describe("parseOutlineContent 标题解析", () => {
       title: "以利沙恩典的职事",
       rangeLabel: "二19～25，四1～六7",
     });
+  });
+
+  it("接受真实纲目中的缩写、全角数字、空格与逗号范围", () => {
+    const ranges = [
+      "撒上一1～八22",
+      "王上二12～王下二五30",
+      "代上一1～九44",
+      "三１～24",
+      "二四  12～18",
+      "二 11～20",
+      "二二5，9～12",
+    ];
+
+    for (const range of ranges) {
+      expect(parseOutlineContent(`壹\u3000纲目标题\u3000${range}`)).toEqual({
+        numberLabel: "壹",
+        title: "纲目标题",
+        rangeLabel: range,
+      });
+    }
   });
 
   it("续篇条目剥掉整行括号，编号照常识别", () => {
@@ -261,6 +282,67 @@ describe("compareOutlineSubmission 逐条比对", () => {
   it("空行被忽略，不影响条目对齐", () => {
     const r = compareOutlineSubmission("引言神的福音\n\n定罪\n\n称义\n", rows);
     expect(r.accuracy).toBe(1);
+  });
+
+  it("书卷缩写经节范围不计入应背标题", () => {
+    const rows = [row(1, 1, "壹\u3000撒母耳的历史\u3000撒上一1～八22")];
+    const result = compareOutlineSubmission("撒母耳的历史", rows);
+
+    expect(result.accuracy).toBe(1);
+    expect(result.accuracy).toBeGreaterThanOrEqual(PASS_ACCURACY);
+    expect(result.lines[0].rangeLabel).toBe("撒上一1～八22");
+    expect(result.lines[0].target).toBe("撒母耳的历史");
+  });
+
+  it("标题含标点时全部正确仍得 100%（标点不计入分母/漏字）", () => {
+    const punctRows = [
+      row(1, 1, "壹\u3000引言，神的福音\u3000一1～17"),
+      row(2, 2, "一\u3000神的福音：普遍，且永远\u3000一1～17"),
+      row(3, 2, "（二\u3000定罪、审判与称义——\u3000一18～三20）"),
+    ];
+    // 只写标题正文（去掉标点与破折号）
+    const r = compareOutlineSubmission(
+      "引言神的福音\n神的福音普遍且永远\n定罪审判与称义",
+      punctRows
+    );
+    expect(r.lines.every((l) => l.accuracy === 1)).toBe(true);
+    expect(r.accuracy).toBe(1);
+    // 整行括号是「接上一条」容器，不是标题正文
+    expect(r.lines[2].target).toBe("定罪、审判与称义");
+  });
+
+  it("标点不影响逐条通过，但写错正文仍如实扣分", () => {
+    const punctRows = [row(1, 1, "壹\u3000定罪，审判\u3000一18～三20")];
+    expect(compareOutlineSubmission("定罪，审判", punctRows).accuracy).toBe(1);
+    expect(compareOutlineSubmission("定罪审判", punctRows).accuracy).toBe(1);
+    const wrong = compareOutlineSubmission("定最，审判", punctRows);
+    expect(wrong.accuracy).toBeLessThan(1);
+  });
+
+  it("组准确率按忽略标点后的标题字数加权", () => {
+    const punctRows = [
+      row(1, 1, "壹\u3000定罪，审判\u3000一18～三20"),
+      row(2, 1, "贰\u3000神的福音\u3000四1～10"),
+    ];
+    // 第一行 4/4，第二行 2/4；标点不应让第一行虚增权重。
+    const r = compareOutlineSubmission("定罪审判\n神的", punctRows);
+    expect(r.lines.map((line) => line.accuracy)).toEqual([1, 0.5]);
+    expect(r.accuracy).toBeCloseTo(0.75);
+  });
+
+  it("整行括号续篇里带经节范围也不会把范围算进标题", () => {
+    const wrapped = [row(1, 1, "（二\u3000定罪、审判与称义——\u3000一18～三20）")];
+    const r = compareOutlineSubmission("定罪审判与称义", wrapped);
+    expect(r.accuracy).toBe(1);
+  });
+
+  it("短标题含标点时全对不会掉到 90% 以下（旧实现分母含标点会误判未通过）", () => {
+    // 旧实现：target="定罪，审判"（含逗号）长 5，correct 只数到 4 → 4/5 = 80% < 90%
+    const shortRows = [row(1, 1, "壹\u3000定罪，审判\u3000一18～三20")];
+    const r = compareOutlineSubmission("定罪审判", shortRows);
+    expect(r.accuracy).toBe(1);
+    expect(r.lines[0].accuracy).toBe(1);
+    expect(r.accuracy).toBeGreaterThanOrEqual(PASS_ACCURACY);
   });
 
   it("结果页需要的编号与范围原样带回", () => {

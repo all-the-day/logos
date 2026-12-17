@@ -1,9 +1,22 @@
 import { prisma } from "@/lib/prisma";
+import type { Prisma } from "@prisma/client";
 import { INITIAL_STABILITY, INITIAL_DIFFICULTY } from "@/lib/fsrs";
 import { startOfLocalDay } from "@/lib/date";
 
 export async function getCardById(cardId: number, userId: number) {
   return prisma.card.findFirst({ where: { id: cardId, userId } });
+}
+
+/** 事务内按 ID 批量读取用户卡片（评分原子路径用；不存在的归属外卡片不会返回） */
+export async function getCardsByIds(
+  tx: Prisma.TransactionClient,
+  userId: number,
+  cardIds: number[]
+) {
+  if (cardIds.length === 0) return [];
+  return tx.card.findMany({
+    where: { userId, id: { in: cardIds } },
+  });
 }
 
 export async function getCardsForVerse(verseId: number, userId: number) {
@@ -81,6 +94,38 @@ export async function updateCard(
   );
 }
 
+/**
+ * 事务内按卡片 ID 与归属更新评分字段（只允许指定用户自己的卡）。
+ * 返回 null 表示该卡不存在或不属于该用户。
+ */
+export async function updateCardInTx(
+  tx: Prisma.TransactionClient,
+  cardId: number,
+  userId: number,
+  data: {
+    stability?: number;
+    difficulty?: number;
+    reps?: number;
+    lapses?: number;
+    state?: string;
+    lastReview?: Date | null;
+    due?: Date;
+    introducedAt?: Date;
+  }
+) {
+  const result = await tx.card.updateMany({ where: { id: cardId, userId }, data });
+  if (result.count === 0) return null;
+  return tx.card.findUnique({ where: { id: cardId } });
+}
+
+/**
+ * 在单个 Prisma 事务内执行一组卡片的读取/计算/写入回调。
+ * 任一写入失败时整个事务回滚，不会留下半组评分。
+ */
+export function runInTransaction<T>(fn: (tx: Prisma.TransactionClient) => Promise<T>) {
+  return prisma.$transaction(fn);
+}
+
 export async function createCard(userId: number, verseId: number) {
   return prisma.card.create({
     data: {
@@ -88,6 +133,40 @@ export async function createCard(userId: number, verseId: number) {
       verseId,
       stability: INITIAL_STABILITY,
       difficulty: INITIAL_DIFFICULTY,
+    },
+  });
+}
+
+export async function createCardFromBackup(
+  userId: number,
+  data: {
+    verseId: number;
+    stability?: number;
+    difficulty?: number;
+    elapsedDays?: number;
+    scheduledDays?: number;
+    reps?: number;
+    lapses?: number;
+    state?: string;
+    lastReview?: Date | null;
+    due?: Date;
+    introducedAt?: Date | null;
+  }
+) {
+  return prisma.card.create({
+    data: {
+      userId,
+      verseId: data.verseId,
+      stability: data.stability ?? INITIAL_STABILITY,
+      difficulty: data.difficulty ?? INITIAL_DIFFICULTY,
+      elapsedDays: data.elapsedDays ?? 0,
+      scheduledDays: data.scheduledDays ?? 0,
+      reps: data.reps ?? 0,
+      lapses: data.lapses ?? 0,
+      state: data.state ?? "new",
+      lastReview: data.lastReview ?? null,
+      due: data.due ?? new Date(),
+      introducedAt: data.introducedAt ?? null,
     },
   });
 }
