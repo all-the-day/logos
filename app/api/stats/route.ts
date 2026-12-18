@@ -8,7 +8,7 @@ export async function GET() {
 
   try {
     const [verseCount, cardCount, checkinCount] = await Promise.all([
-      prisma.verse.count(),
+      prisma.verse.count({ where: { verse: { gte: 1 } } }),
       prisma.card.count({ where: { userId: user.id } }),
       prisma.checkin.count({ where: { userId: user.id } }),
     ]);

@@ -1,7 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback, useRef } from "react";
-import { useRouter } from "next/navigation";
+import { useState, useEffect, useCallback } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -233,7 +232,7 @@ function StatsCard() {
           <div className="grid grid-cols-3 gap-3 text-sm">
             <div className="p-2.5 rounded-md bg-secondary/50">
               <BookOpen className="w-4 h-4 text-muted-foreground mb-1" />
-              <span className="text-muted-foreground">经文</span>
+              <span className="text-muted-foreground">书库经节</span>
               <p className="font-medium">{stats.verses} 节</p>
             </div>
             <div className="p-2.5 rounded-md bg-secondary/50">

@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { clearDb } from "@/tests/fixtures/seed-test";
 import { updatePlan, ensureCardsForBook, initializePlan } from "@/services/plan";
 import { getTodayTasks } from "@/services/learn";
+import * as planDb from "@/db/plan";
 
 async function seed() {
   await clearDb();
@@ -73,5 +74,27 @@ describe("updatePlan / ensureCardsForBook（修改计划）", () => {
 
   it("无活动计划时 updatePlan 返回 null", async () => {
     expect(await updatePlan(1, { versesPerDay: 3 })).toBeNull();
+  });
+
+  it("DB 写入计划时校验用户归属并仅允许活动计划", async () => {
+    await prisma.user.create({
+      data: { id: 2, username: "bob", name: "鲍勃", passwordHash: "x" },
+    });
+    const plan = await initializePlan(2, 1, 3);
+
+    await expect(
+      planDb.updatePlan(plan.id, 1, { versesPerDay: 5 })
+    ).rejects.toMatchObject({ code: "P2025" });
+    expect((await planDb.deletePlan(plan.id, 1)).count).toBe(0);
+    expect(await prisma.plan.findUnique({ where: { id: plan.id } })).toMatchObject({
+      userId: 2,
+      status: "active",
+      versesPerDay: 3,
+    });
+
+    expect((await planDb.deletePlan(plan.id, 2)).count).toBe(1);
+    await expect(
+      planDb.updatePlan(plan.id, 2, { versesPerDay: 5 })
+    ).rejects.toMatchObject({ code: "P2025" });
   });
 });

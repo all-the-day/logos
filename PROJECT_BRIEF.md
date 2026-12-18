@@ -49,7 +49,7 @@ npm run feedback:close <id>  # 标记反馈为已处理（闭环工作流）
 
 **Web 生产部署**：由 GitHub Actions 构建并部署（`.github/workflows/deploy.yml`，push `master` 触发；纯文档改动不触发）。CI 在 ubuntu-24.04 上跑 `npm ci → prisma generate → next build`，把 `.next/standalone` 打包上传，服务器只解包到 `/root/logos/releases/<sha>`、切 `current` 软链并 PM2 reload。服务器 1.6G 内存，**禁止在服务器上跑 `npm ci` / `npm run build`**。一次性设置、Secrets、回滚和 schema 变更见 `deploy/README.md`。
 
-依赖要点：`@prisma/client`、`next@15.5.22`、`react@19`、`tailwindcss@4`、`shadcn@4`、`@base-ui/react`（shadcn 底层）、`lucide-react`（图标）、`tw-animate-css`、`@capacitor/{core,cli,android}@6`（APK 壳）、`tencentcloud-sdk-nodejs-asr`（在线语音识别）。`date-fns` 目前未使用（可清理）。
+依赖要点：`@prisma/client`、`next@15.5.31`、`react@19`、`tailwindcss@4`、`shadcn@4.24.1`（CLI 归入 `devDependencies`）、`@base-ui/react`（shadcn 底层）、`lucide-react`（图标）、`tw-animate-css`、`@capacitor/{core,cli,android}@6.2.4`（APK 壳）、`tencentcloud-sdk-nodejs-asr`（在线语音识别）。未使用的 `date-fns` 已移除。
 
 ---
 
@@ -201,7 +201,7 @@ FSRS 卡状态机：`NEW → LEARNING → REVIEW`，AGAIN 时进入 `RELEARNING`
 - **未做（可扩展）**：不提供语音输入（一行一条，ASR 不产生换行）；不记录背诵历史；不出题式反查（给范围说标题）。
 
 ### 6.5 其他页面
-- **/settings**：用户卡（退出登录/后台入口）→ 数据管理（Tabs：备份/恢复/清除）→ 数据统计 2×2 → 反馈 → 关于。备份恢复保留连背设置、完整 FSRS 字段与 `introducedAt`；日期、范围和经文引用先校验，缺少对应书卷/经文时会拒绝导入并给出提示。
+- **/settings**：用户卡（退出登录/后台入口）→ 数据管理（Tabs：备份/恢复/清除）→ 数据统计 3 项 → 反馈 → 关于。备份恢复保留连背设置、完整 FSRS 字段与 `introducedAt`；日期、范围和经文引用先校验，缺少对应书卷/经文时会拒绝导入并给出提示。
 - **数据恢复校验**：恢复前校验计划、经节引用、有效日历日期与 FSRS 字段边界；卡片日期拒绝 `2026-02-30` 这类被 `Date` 自动进位的值，`elapsedDays/scheduledDays/reps/lapses` 必须是非负 32 位整数，错误输入在替换活动计划前整体拒绝。已有卡片保留原来的合并策略；导入结果明确提示未恢复卡片数量。
 - **/admin**：用户管理（仅 admin）
 - **/login**：账号密码登录；注册仅管理员
@@ -261,27 +261,27 @@ FSRS 卡状态机：`NEW → LEARNING → REVIEW`，AGAIN 时进入 `RELEARNING`
 - **#12 [建议·阿布] 采纳「主动回忆」流改造**：原"先看完整原文再默写"改为 view/recite 阶段均不显示经文原文，仅比对阶段展示原文；学习流**不展示**任何注释/纲目/串珠（早期 `HintPanel`/`AnnotationPanel` 已删除，`/api/annotation` 数据与接口暂留但默认不从 UI 暴露）；`recommendRating` 的 `peeked` 封顶逻辑保留为防御性机制（当前 UI 不再触发）。`AGENTS.md §3` 不变量已同步更新。
 - **#10 [建议·test] 暂不改**：诊断显示复习卡本就合并于 `/learn` 队列（`learn.ts#reviewWhere` 跨书卷、排前），且早期 `Card` 状态以 new 为主、到期复习卡极少，故"找不到复习"非缺陷，关闭并说明。
 
+**2026-12-18 统计口径修正**：`/api/stats` 的 `verses` 现在只统计 `verse >= 1` 的书库正文经节，排除诗篇等数据中的篇首标题；设置页文案改为「书库经节」，卡片与签到仍按当前用户隔离统计，并新增接口集成测试。
+
 未处理项：
 1. **`PUT /api/card`（撤销恢复）无调用方**：评分撤销已从 UI 移除，路由仍在（含连背 `cards` 批量恢复与日期校验）。要么删除路由 + `CardSnapshot`/`passageCards` 死字段，要么补回撤销能力，需单独决定。
 2. **`TaskData.passageCards` 只产出不消费**：`services/learn.ts` 仍为每个连背组生成组内快照，UI 已不用（原撤销用）。
-3. **`lib/auth.ts:7` ESLint warning**：`userDb` 未使用（留作单独 chore）；另有 3 处同类未使用变量 warning（`SettingsClient.useRef/useRouter`、`db/plan.ts:userId`）。
-4. **`date-fns` 依赖未使用**（可清理，另开 chore）
-6. **积压时减少新卡**：`MAX_REVIEW_PER_DAY=50` 仍为死上限（评审建议项，待做）
-7. **评分按钮显示下次间隔**：`POST /api/card` 已返回 `nextInterval`，前端未展示（评审建议项，待做）
-8. **同一卡片并发评分**：`services/card.ts#rateCard` 目前是读—改—写，多个标签页或并发请求同时评分同一卡片时没有乐观并发控制，需明确冲突处理后补回归测试。
-9. **统计口径**：`/api/stats` 的 `verses` 是全库 `Verse` 行数（非用户学习数，也会包含 verse=0 篇首标题），设置页标签「经文」容易被理解为个人进度；应改为明确的书库口径，或改为展示用户学习/掌握统计。
+3. **积压时减少新卡**：`MAX_REVIEW_PER_DAY=50` 仍为死上限（评审建议项，待做）。
+4. **评分按钮显示下次间隔**：`POST /api/card` 已返回 `nextInterval`，前端未展示（评审建议项，待做）。
+5. **同一卡片并发评分**：`services/card.ts#rateCard` 仍是读—改—写；`Card.updatedAt` 可作为现有并发令牌候选，但单卡/连背重试策略及重复提交语义需先明确，再补回归测试。
+6. **依赖安全审计（2026-12-18）**：更新后 `npm audit` 全依赖仍报告 34 项（5 critical、14 high、15 moderate）；`npm audit --omit=dev` 报告 11 项（0 critical、7 high、4 moderate）。原先 Next.js / Capacitor Android 的 critical 已消除；剩余直接项涉及 Prisma 7 与 Next 16 的升级路径，另有传递依赖需单独分级处理，未运行批量 `audit fix`。
 
 ---
 
 ## 9. 测试现状与建议
 
-**现状（2026-12-18 实测：24 文件 / 212 用例全绿）**：
+**现状（2026-12-18 实测：25 文件 / 214 用例全绿）**：
 - 单元测试：`lib/fsrs`（15，含 peeked 封顶与 90% 通过线）、`lib/compare`（23，含全组合还原、连背按节拆分、短经节填空最少挖一字）、`lib/date`（12）、`lib/asr`（20：WAV 校验/热词/限流/provider 选择/mock/Step SSE）、`lib/outline`（37：标题解析含真实范围格式、档位归一、分批不切碎/不丢条、逐条比对含顺序写反与漏条、标点全对 100% 及整体加权回归）
-- 集成测试：学习队列 14 场景（隔离/排序/上限 50/统一 `now`/每日新卡配额）、连背分组 4、连背评分可靠性 8（整组原子写入/归属校验/重复 ID/故障回滚）、修改计划 5（含排除 `verse = 0`）、备份恢复 6（连背与 FSRS 状态保真/拒绝缺失经文/日期与整数边界/坏计划不破坏现有计划）、Card DateTime 存储诊断 2、卡片 DB/当日/`introducedAt` 4、反馈 admin 3
+- 集成测试：学习队列 14 场景（隔离/排序/上限 50/统一 `now`/每日新卡配额）、连背分组 4、连背评分可靠性 8（整组原子写入/归属校验/重复 ID/故障回滚）、修改计划 6（含排除 `verse = 0` 与 DB 层用户归属）、统计接口 1（排除 `verse = 0` 并按用户隔离）、备份恢复 6（连背与 FSRS 状态保真/拒绝缺失经文/日期与整数边界/坏计划不破坏现有计划）、Card DateTime 存储诊断 2、卡片 DB/当日/`introducedAt` 4、反馈 admin 3
 - 组件测试（jsdom + @testing-library/react）：`OutlineSetupClient` 5（计划书卷锁死无选择器、有计划链接只带 tier、无计划需选卷、回填书卷档位正确、错误提示）、`LearnClient` 10（跨节状态隔离、最后一项即结束、未通过只显示重新练习、不限次数原地重练、通过才入库且补考封顶 GOOD、Space 状态与焦点按钮行为、填空一致性与短经节、最后一项未通过 Space 不结束、多章任务不显示章节快速跳转）、`passage` 3（一组一评、未通过原地重练、混合组先看再背）、`practice` 3、`PlanClient` 4（签到反馈、显示今日完成数）、`OutlineSessionClient` 7（查看态不泄露标题、未通过无前进按钮、通过后双按钮与语义色、下一组（无「完成」按钮）、原地重练、编号范围核对、空输入禁用提交）、`VerseReciter` 4、`voice-gate` 4
 - 集成测试（自由练习）：参数校验 5 组 + 服务 14 组（补卡幂等/并发降级、章末解析、越界 400、真实节数上限、跨用户隔离、缺卡 409、连背分组与混合状态不缩组、0 节排除、章节隔离）
 - 测试库隔离：`prisma/test.db` + `tests/fixtures/setup.ts` 进程级校验 + `reset-test-db.ts` 精确路径保护（拒绝 dev.db）
-- 当前共 **212 个用例**；`npm run test` / `test:db:reset`。`test:coverage` 仅统计 5 个核心文件（`lib/fsrs`、`lib/compare`、`lib/date`、`services/learn`、`db/card`），实测 **92.37% stmts / 94.73% branch**（`db/card.ts` 偏低 64%，其余 95%+）
+- 当前共 **214 个用例**；`npm run test` / `test:db:reset`。`test:coverage` 仅统计 5 个核心文件（`lib/fsrs`、`lib/compare`、`lib/date`、`services/learn`、`db/card`），实测 **92.37% stmts / 94.73% branch**（`db/card.ts` 偏低 64%，其余 95%+）
 - `/outline` 冒烟（2026-11-10，dev server + 临时账号）：有计划（罗马书）时表单显示「罗马书 · 当前计划」且无书卷选择器、`?tier=2` 正常开背（3 组/39 条）、`?book=50&tier=2` 明确报错；无计划时出现新旧约书卷选择器、`?book=8&tier=1`（路得记，dev.db 未导入经文）正常出 7 条。临时账号 / session / plan 已全部删除。
 
 **功能验收基线**（Plan v2 人工验证过，可作为回归清单）：

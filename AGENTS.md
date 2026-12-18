@@ -105,6 +105,7 @@ npm run feedback:close <id>  # 标记反馈 #id 为已处理（闭环工作流�
   **`tools/feedback/inbox.md` 只是上次拉取的本地快照，随时过期：任何"检查反馈/看有什么任务"的动作都必须先执行 `npm run feedback:pull` 刷新，再以刚生成的 inbox.md 为准；禁止直接读取旧的 inbox.md 作为反馈依据。**
 - Node.js ≥ 22；不得假定 Node 20 可运行种子导入（`node:sqlite`）。
 - TypeScript 严格模式；改动核心算法（FSRS、LCS 比对、日期）必须新增或更新单元测试。
+- 依赖归类：运行时需要的包放在 `dependencies`；CLI、代码生成器等仅供开发使用的工具放在 `devDependencies`；删除依赖前用仓库搜索确认无运行时引用，并同步锁文件。
 - `next dev` 与 `next build` 共用 `.next` 目录：不要在同一工作区内无清理地交替运行两者，否则可能触发 `MODULE_NOT_FOUND`/500。切换模式前先停服务并删除 `.next`。
 - **Android APK（Capacitor 在线壳）**：出包走 GitHub Actions（`.github/workflows/build-apk.yml`，push 到 master 或手动触发），产物为 Actions artifact；不在本地手工执行 `./gradlew` 出包。壳配置 `capacitor.config.json`（appId `com.duoban.logos`，`server.url` 指向线上域名）；`android/` 为 CI 生成目录，不入库。
 

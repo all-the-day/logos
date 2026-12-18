@@ -35,8 +35,8 @@ export async function replaceActivePlan(
 }
 
 export async function deletePlan(planId: number, userId: number) {
-  return prisma.plan.update({
-    where: { id: planId },
+  return prisma.plan.updateMany({
+    where: { id: planId, userId, status: "active" },
     data: { status: "deleted" },
   });
 }
@@ -52,7 +52,7 @@ export async function updatePlan(
   }
 ) {
   return prisma.plan.update({
-    where: { id: planId },
+    where: { id: planId, userId, status: "active" },
     data,
   });
 }

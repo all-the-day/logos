@@ -4,7 +4,6 @@
 import { cookies } from "next/headers";
 import { randomBytes, scryptSync, timingSafeEqual } from "crypto";
 import * as sessionDb from "@/db/session";
-import * as userDb from "@/db/user";
 
 const COOKIE_NAME = "logos_session";
 const SESSION_DAYS = 30;
