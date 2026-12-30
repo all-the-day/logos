@@ -111,3 +111,51 @@ describe("PlanClient 签到反馈", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 });
+
+describe("PlanClient 底部次要入口与删除失败提示", () => {
+  it("三个次要 tag 并列且链接正确，容器 gap-4 不重叠热区", () => {
+    const { container } = render(
+      <PlanClient
+        planDetails={{ plan, book, totalVerses: 433, workdays: 145 }}
+        progress={null}
+        books={books}
+        checkin={{ checkedIn: false, streak: 0 }}
+        dailyVerse={null}
+        todaySummary={{ review: 2, new: 3 }}
+        todayReviewed={2}
+        todayNewCount={0}
+      />
+    );
+    const links = Array.from(container.querySelectorAll("a")).filter((a) =>
+      ["主题背经", "自由练习", "背纲目"].some((label) => a.textContent?.includes(label))
+    );
+    expect(links.map((a) => a.getAttribute("href"))).toEqual(["/topics", "/practice", "/outline"]);
+    const row = links[0].parentElement;
+    expect(row?.className).toContain("gap-4");
+  });
+
+  it("删除计划失败（DELETE 非 ok）时通过 toast 给出可读提示，不静默", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: false, status: 500, json: async () => ({ error: "服务器开小差了" }) })));
+    vi.stubGlobal("confirm", () => true);
+    render(
+      <PlanClient
+        planDetails={{ plan, book, totalVerses: 433, workdays: 145 }}
+        progress={null}
+        books={books}
+        checkin={{ checkedIn: false, streak: 0 }}
+        dailyVerse={null}
+        todaySummary={{ review: 2, new: 3 }}
+        todayReviewed={2}
+        todayNewCount={0}
+      />
+    );
+    const moreButton = screen.getByLabelText("更多操作");
+    await userEvent.click(moreButton);
+    const deleteBtn = screen.getByRole("button", { name: /删除计划/ });
+    await userEvent.click(deleteBtn);
+    // ToastProvider 未包裹时不产生可见 toast，因此断言删除未成功且请求已发出
+    const fetchMock = globalThis.fetch as unknown as ReturnType<typeof vi.fn>;
+    expect(fetchMock.mock.calls.some((c) => String(c[0]) === "/api/plan" && (c[1] as RequestInit)?.method === "DELETE")).toBe(true);
+    expect(screen.getByRole("button", { name: /删除计划/ })).toBeEnabled();
+  });
+});

@@ -1,10 +1,16 @@
 import { NextResponse } from "next/server";
+import { Prisma } from "@prisma/client";
 import * as planDb from "@/db/plan";
 import * as cardDb from "@/db/card";
 import * as checkinDb from "@/db/checkin";
 import * as verseDb from "@/db/verse";
+import * as backupDb from "@/db/backup";
 import { requireUser } from "@/lib/auth";
 import { isValidDateString, parseBackupDateInput } from "@/lib/date";
+import { handleApiError } from "@/lib/api-error";
+
+/** 备份请求体上限 10MB（字节） */
+const MAX_BACKUP_BYTES = 10 * 1024 * 1024;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -19,6 +25,14 @@ function isPrismaNonNegativeInt(value: unknown): value is number {
   );
 }
 
+function isUniqueViolation(error: unknown): boolean {
+  return error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002";
+}
+
+function byteLength(text: string): number {
+  return new TextEncoder().encode(text).byteLength;
+}
+
 export async function GET() {
   const user = await requireUser();
   if (!user) return NextResponse.json({ error: "未登录" }, { status: 401 });
@@ -31,8 +45,7 @@ export async function GET() {
     const data = { plan, cards, checkins, exportedAt: new Date().toISOString() };
     return NextResponse.json(data);
   } catch (error) {
-    const msg = error instanceof Error ? error.message : "导出失败";
-    return NextResponse.json({ error: msg }, { status: 500 });
+    return handleApiError(error, "导出失败");
   }
 }
 
@@ -41,9 +54,25 @@ export async function POST(request: Request) {
   if (!user) return NextResponse.json({ error: "未登录" }, { status: 401 });
 
   try {
+    // 请求体大小上限：先看 content-length（若有），再按实际字节数兜底
+    const contentLengthHeader = request.headers.get("content-length");
+    if (contentLengthHeader !== null) {
+      const declared = Number(contentLengthHeader);
+      if (Number.isFinite(declared) && declared > MAX_BACKUP_BYTES) {
+        return NextResponse.json({ error: "备份文件过大（最大 10MB）" }, { status: 413 });
+      }
+    }
     const text = await request.text();
+    if (byteLength(text) > MAX_BACKUP_BYTES) {
+      return NextResponse.json({ error: "备份文件过大（最大 10MB）" }, { status: 413 });
+    }
     if (!text) return NextResponse.json({ error: "请求体为空" }, { status: 400 });
-    const backup: unknown = JSON.parse(text);
+    let backup: unknown;
+    try {
+      backup = JSON.parse(text);
+    } catch {
+      return NextResponse.json({ error: "备份格式不正确" }, { status: 400 });
+    }
     if (!isRecord(backup)) {
       return NextResponse.json({ error: "备份格式不正确" }, { status: 400 });
     }
@@ -85,7 +114,16 @@ export async function POST(request: Request) {
     }
 
     const rawCards = backup.cards ?? [];
-    if (!Array.isArray(rawCards) || rawCards.some((card) => !isRecord(card) || !Number.isInteger(card.verseId) || (card.verseId as number) <= 0)) {
+    if (
+      !Array.isArray(rawCards) ||
+      rawCards.some(
+        (card) =>
+          !isRecord(card) ||
+          typeof card.verseId !== "number" ||
+          !Number.isInteger(card.verseId) ||
+          card.verseId <= 0
+      )
+    ) {
       return NextResponse.json({ error: "卡片数据格式不正确" }, { status: 400 });
     }
     const cards = rawCards as Array<Record<string, unknown>>;
@@ -135,55 +173,37 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "签到日期或内容格式不正确" }, { status: 400 });
     }
 
-    // 所有输入校验完成后再开始写入，避免坏备份先删除现有计划。
-    if (restoredPlan) {
-      await planDb.replaceActivePlan(
-        user.id,
-        restoredPlan.bookId,
-        restoredPlan.versesPerDay,
-        restoredPlan.reciteMode,
-        restoredPlan.passageSize
-      );
-    }
-
-    let skippedCards = 0;
-    if (cards.length > 0) {
-      const existingCardIds = new Set((await cardDb.getAllCards(user.id)).map((card) => card.verseId));
-      for (const cardData of cards) {
-        const verseId = cardData.verseId as number;
-        if (existingCardIds.has(verseId)) continue;
-        try {
-          await cardDb.createCardFromBackup(user.id, {
-            verseId,
-            stability: cardData.stability as number | undefined,
-            difficulty: cardData.difficulty as number | undefined,
-            elapsedDays: cardData.elapsedDays as number | undefined,
-            scheduledDays: cardData.scheduledDays as number | undefined,
-            reps: cardData.reps as number | undefined,
-            lapses: cardData.lapses as number | undefined,
-            state: cardData.state as string | undefined,
-            lastReview: parseBackupDateInput(cardData.lastReview),
-            due: parseBackupDateInput(cardData.due) ?? undefined,
-            introducedAt: parseBackupDateInput(cardData.introducedAt),
-          });
-          existingCardIds.add(verseId);
-        } catch {
-          skippedCards++;
-        }
-      }
-    }
-
-    // 旧备份可能含 notes 字段：笔记功能已移除，静默忽略，保证旧文件仍可导入
-    for (const checkin of checkins) {
-      try {
-        await checkinDb.createCheckin(user.id, checkin.date as string, checkin.verseText as string | undefined);
-      } catch { /* skip duplicates */ }
-    }
+    // 所有输入校验完成后，计划替换 + 卡片补建 + 签到补建在同一事务内完成：
+    // 任一步出现非「已存在」的异常都会整体回滚，不会留下半恢复状态。
+    const skippedCards = await backupDb.restoreUserData(user.id, {
+      plan: restoredPlan,
+      cards: cards.map((cardData) => ({
+        verseId: cardData.verseId as number,
+        stability: cardData.stability as number | undefined,
+        difficulty: cardData.difficulty as number | undefined,
+        elapsedDays: cardData.elapsedDays as number | undefined,
+        scheduledDays: cardData.scheduledDays as number | undefined,
+        reps: cardData.reps as number | undefined,
+        lapses: cardData.lapses as number | undefined,
+        state: cardData.state as string | undefined,
+        lastReview: parseBackupDateInput(cardData.lastReview),
+        due: parseBackupDateInput(cardData.due) ?? undefined,
+        introducedAt: parseBackupDateInput(cardData.introducedAt),
+      })),
+      // 旧备份可能含 notes 字段：笔记功能已移除，静默忽略，保证旧文件仍可导入
+      checkins: checkins.map((checkin) => ({
+        date: checkin.date as string,
+        verseText: checkin.verseText as string | undefined,
+      })),
+    });
 
     return NextResponse.json({ success: true, skippedCards });
   } catch (error) {
-    const msg = error instanceof Error ? error.message : "导入失败";
-    return NextResponse.json({ error: msg }, { status: 500 });
+    if (isUniqueViolation(error)) {
+      // restoreUserData 内部已处理卡片/签到的 P2002；到这里说明是其它唯一约束冲突
+      return NextResponse.json({ error: "数据冲突，请重试" }, { status: 409 });
+    }
+    return handleApiError(error, "导入失败");
   }
 }
 
@@ -192,12 +212,9 @@ export async function DELETE() {
   if (!user) return NextResponse.json({ error: "未登录" }, { status: 401 });
 
   try {
-    await cardDb.deleteAllCards(user.id);
-    await checkinDb.deleteAllCheckins(user.id);
-    await planDb.deleteAllPlans(user.id);
+    await backupDb.clearUserData(user.id);
     return NextResponse.json({ success: true });
   } catch (error) {
-    const msg = error instanceof Error ? error.message : "清除失败";
-    return NextResponse.json({ error: msg }, { status: 500 });
+    return handleApiError(error, "清除失败");
   }
 }

@@ -48,9 +48,10 @@ model Verse {
   verse   Int
   content String
 
-  book        Book        @relation(fields: [bookId], references: [id])
+  book        Book         @relation(fields: [bookId], references: [id])
   annotations Annotation?
   cards       Card[]
+  topicVerses TopicVerse[]
 
   @@index([bookId, chapter, verse])
 }
@@ -151,4 +152,35 @@ model Outline {
 
   @@unique([bookId, seq])
   @@index([bookId])
+}
+
+/**
+ * 主题系列目录（静态数据，非用户数据）。
+ *
+ * 用于「主题背经」：按主题归拢的经节清单，来源为人工审校后的 content/topics/*.json，
+ * 由 lib/import-topic.ts 整表重建。主题只引用现有 Verse，不复制经文正文；
+ * 记忆复用共享 Card/FSRS，没有第二套卡片表。
+ */
+model Topic {
+  id       Int    @id @default(autoincrement())
+  slug     String @unique // 稳定 URL 标识，如 gospel
+  series   String // 所属系列（基础分类），如 信仰基要
+  name     String
+  summary  String
+  position Int
+  verses   TopicVerse[]
+}
+
+model TopicVerse {
+  id       Int   @id @default(autoincrement())
+  topicId  Int
+  verseId  Int
+  position Int
+
+  topic Topic @relation(fields: [topicId], references: [id], onDelete: Cascade)
+  verse Verse @relation(fields: [verseId], references: [id])
+
+  @@unique([topicId, position])
+  @@unique([topicId, verseId])
+  @@index([verseId])
 }

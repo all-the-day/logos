@@ -140,17 +140,6 @@ function toPassageTask(group: TaskData[]): TaskData {
     cardIds: verses.map((v) => v.cardId),
     // 结果页按节分行展示差异用（组内按节号升序）
     passageVerses: verses.map((v) => ({ verse: v.verse, content: v.content })),
-    // 撤销用：组内每张卡的独立 FSRS 快照（不能都拿第一节的覆盖整组）
-    passageCards: verses.map((v) => ({
-      cardId: v.cardId,
-      stability: v.cardStability,
-      difficulty: v.cardDifficulty,
-      reps: v.cardReps,
-      lapses: v.cardLapses,
-      state: v.cardState,
-      lastReview: v.cardLastReview,
-      due: v.cardDue,
-    })),
     cardId: firstVerse.cardId,
     cardState: verses.every((v) => v.cardState === "new") ? "new" : "review",
     // 组内是否含未学经节：混合组需要整组先查看再背诵（不泄露原文）

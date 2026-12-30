@@ -34,14 +34,18 @@ export default function BottomNav() {
   const pathname = usePathname();
 
   return (
-    <nav className="fixed bottom-0 left-0 right-0 border-t bg-background z-50">
-      <div className="flex justify-around items-center h-16 max-w-lg mx-auto">
+    <nav
+      aria-label="主导航"
+      className="fixed bottom-0 left-0 right-0 border-t bg-background z-50"
+    >
+      <div className="flex justify-around items-center h-16 max-w-lg mx-auto pb-[env(safe-area-inset-bottom)]">
         {navItems.map((item) => {
           const isActive = pathname === item.href;
           return (
             <Link
               key={item.href}
               href={item.href}
+              aria-current={isActive ? "page" : undefined}
               className={`flex flex-col items-center gap-1 px-3 py-2 text-xs transition-colors ${
                 isActive
                   ? "text-primary"

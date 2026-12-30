@@ -24,7 +24,14 @@ interface GroupStat {
  * 动线与 /learn 保持一致（主动回忆、90% 通过线、通过才前进、无跳过无完成按钮），
  * 但这里不写任何数据：背纲目是独立的参考背诵系列，不建卡片、不写 FSRS、不占每日配额。
  */
-export default function OutlineSessionClient({ session }: { session: OutlineSession }) {
+export default function OutlineSessionClient({
+  session,
+  lockedBook = false,
+}: {
+  session: OutlineSession;
+  /** 书卷是否锁定为当前计划（有计划时为 true，链接不再带 book 参数） */
+  lockedBook?: boolean;
+}) {
   const [groupIdx, setGroupIdx] = useState(0);
   const [mode, setMode] = useState<Mode>("view");
   const [userInput, setUserInput] = useState("");
@@ -91,6 +98,17 @@ export default function OutlineSessionClient({ session }: { session: OutlineSess
       const l = latest.current;
       if (l.mode !== "result" || !l.passed) return;
       if (e.key === " " || e.key === "Spacebar") {
+        // 焦点在按钮/链接/输入框/可编辑元素上时让原生动作生效，不前进
+        // （如聚焦「重新练习」按 Space 不应跳到下一组）。
+        const target = e.target;
+        if (
+          target instanceof HTMLElement &&
+          target.closest(
+            "button, a, input, textarea, select, [contenteditable='true'], [role='button']"
+          )
+        ) {
+          return;
+        }
         e.preventDefault();
         l.next();
       }
@@ -137,7 +155,11 @@ export default function OutlineSessionClient({ session }: { session: OutlineSess
             换一档或换一卷
           </Link>
           <Link
-            href={`/outline?book=${session.bookId}&tier=${session.tier}`}
+            href={
+              lockedBook
+                ? `/outline?tier=${session.tier}`
+                : `/outline?book=${session.bookId}&tier=${session.tier}`
+            }
             className={cn(buttonVariants({ variant: "outline" }), "w-full")}
           >
             再背一遍
@@ -177,6 +199,7 @@ export default function OutlineSessionClient({ session }: { session: OutlineSess
       {totalGroups > 1 && (
         <div
           className="flex items-center justify-between gap-2"
+          role="group"
           aria-label={`本轮共 ${totalGroups} 组，首答通过 ${firstPassCount} 组`}
         >
           <div className="flex flex-wrap items-center gap-1">

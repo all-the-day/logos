@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 export const dynamic = "force-dynamic";
 import { redirect } from "next/navigation";
-import Link from "next/link";
 import * as practiceService from "@/services/practice";
 import { parsePracticeParams } from "@/lib/practice";
 import * as planDb from "@/db/plan";
@@ -71,22 +70,12 @@ export default async function PracticePage({
   }
 
   return (
-    <>
-      <div className="max-w-lg mx-auto px-4 pt-3 flex items-center justify-between">
-        <Link href="/practice" className="text-sm text-muted-foreground hover:text-foreground">
-          ← 重新选择经节
-        </Link>
-        <Link href="/plan" className="text-sm text-muted-foreground hover:text-foreground">
-          返回计划
-        </Link>
-      </div>
-      <LearnClient
-        plan={plan ? JSON.parse(JSON.stringify(plan)) : null}
-        tasks={JSON.parse(JSON.stringify(result.tasks))}
-        // 语音入口暂时隐藏（2026-10-24）：改用输入法自带语音输入；恢复时改回 isAsrEnabled()
-        asrEnabled={false}
-        practice
-      />
-    </>
+    <LearnClient
+      plan={plan ? JSON.parse(JSON.stringify(plan)) : null}
+      tasks={JSON.parse(JSON.stringify(result.tasks))}
+      // 语音入口暂时隐藏（2026-10-24）：改用输入法自带语音输入；恢复时改回 isAsrEnabled()
+      asrEnabled={false}
+      practice
+    />
   );
 }

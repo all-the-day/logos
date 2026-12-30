@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect, useRef } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
@@ -13,6 +13,7 @@ import Link from "next/link";
 import { cn } from "@/lib/utils";
 import ProgressBar, { ProgressLegend } from "@/components/ProgressBar";
 import BookSelector from "@/components/BookSelector";
+import { useToast } from "@/components/ToastProvider";
 import { getTodayLabel } from "@/lib/date";
 import type {
   BookInfo,
@@ -68,6 +69,18 @@ export default function PlanClient({
   const [editPassageSize, setEditPassageSize] = useState(planDetails?.plan?.passageSize ?? 5);
   const [saving, setSaving] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
+  const { toast } = useToast();
+  // 签到成功后的过渡计时器：组件卸载时清理，避免卸载后 setState
+  const justCheckedInTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (justCheckedInTimerRef.current) {
+        clearTimeout(justCheckedInTimerRef.current);
+        justCheckedInTimerRef.current = null;
+      }
+    };
+  }, []);
 
   const openEdit = () => {
     setEditVersesPerDay(planDetails?.plan?.versesPerDay ?? 3);
@@ -112,11 +125,18 @@ export default function PlanClient({
     setDeleting(true);
     try {
       const res = await fetch("/api/plan", { method: "DELETE" });
-      if (res.ok) window.location.reload();
+      if (res.ok) {
+        window.location.reload();
+      } else {
+        const data = await res.json().catch(() => null);
+        toast(data?.error || `删除失败 (${res.status})，请重试`, "error");
+      }
+    } catch {
+      toast("网络错误，删除失败，请重试", "error");
     } finally {
       setDeleting(false);
     }
-  }, []);
+  }, [toast]);
 
   const handleSaveEdit = useCallback(async () => {
     if (!editVersesPerDay) return;
@@ -156,7 +176,11 @@ export default function PlanClient({
         setCheckinState({ checkedIn: true, streak: data.streak });
         // 短暂显示「已签到 ✓」过渡，再切换为金句
         setJustCheckedIn(true);
-        setTimeout(() => setJustCheckedIn(false), 1200);
+        if (justCheckedInTimerRef.current) clearTimeout(justCheckedInTimerRef.current);
+        justCheckedInTimerRef.current = setTimeout(() => {
+          setJustCheckedIn(false);
+          justCheckedInTimerRef.current = null;
+        }, 1200);
       } else {
         const data = await res.json().catch(() => null);
         setCheckinError(data?.error || `签到失败（${res.status}），请重试`);
@@ -265,7 +289,10 @@ export default function PlanClient({
 
         <div className="text-center space-y-2">
           <p className="text-sm text-muted-foreground">想先随手练几节？可以不建计划，直接指定经节。</p>
-          <div className="flex items-center justify-center gap-2">
+          <div className="flex items-center justify-center flex-wrap gap-2">
+            <Link href="/topics" className={cn(buttonVariants({ variant: "outline", size: "sm" }))}>
+              主题背经
+            </Link>
             <Link href="/practice" className={cn(buttonVariants({ variant: "outline", size: "sm" }))}>
               自由练习
             </Link>
@@ -429,8 +456,30 @@ export default function PlanClient({
               total={progress.total}
             />
           )}
-          {/* 底部信息行：两个次要入口并列，不再各占一张卡片 */}
-          <div className="flex items-center justify-end gap-2">
+          {/* 底部信息行：三个次要入口并列（主题背经 / 自由练习 / 背纲目），不再各占一张卡片。
+              gap-4（16px）配合链接伪元素的 after:-inset-2（各外扩 8px），相邻触控热区刚好不重叠。 */}
+          <div className="flex items-center justify-end flex-wrap gap-4">
+            <Link
+              href="/topics"
+              className={cn(
+                "shrink-0 inline-flex items-center gap-1 rounded-full border px-3 py-1 text-xs text-muted-foreground hover:text-foreground hover:border-foreground/30 transition-colors relative after:absolute after:-inset-2 after:content-['']"
+              )}
+            >
+              主题背经
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={2}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className="w-3 h-3"
+              >
+                <path d="M5 12h14" />
+                <path d="m12 5 7 7-7 7" />
+              </svg>
+            </Link>
             <Link
               href="/practice"
               className={cn(

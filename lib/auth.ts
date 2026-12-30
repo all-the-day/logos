@@ -39,8 +39,16 @@ export async function destroySession(): Promise<void> {
   const token = store.get(COOKIE_NAME)?.value;
   if (token) {
     await sessionDb.deleteSession(token);
-    store.delete(COOKIE_NAME);
   }
+  // 清除 cookie 必须显式带与登录时一致的属性（path/sameSite/secure），
+  // 否则浏览器可能不匹配旧 cookie 导致"退出后仍保持登录"。
+  store.set(COOKIE_NAME, "", {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    maxAge: 0,
+    path: "/",
+  });
 }
 
 // ── 当前用户 ──────────────────────────────────────

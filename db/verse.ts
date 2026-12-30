@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import type { Prisma } from "@prisma/client";
 import type { BookInfo, VerseData } from "@/types";
 
 export async function getAllBooks(): Promise<BookInfo[]> {
@@ -24,9 +25,11 @@ export async function getExistingVerseIds(verseIds: number[]): Promise<Set<numbe
 
 export async function getVersesByBook(
   bookId: number,
-  chapter?: number
+  chapter?: number,
+  tx?: Prisma.TransactionClient
 ): Promise<VerseData[]> {
-  return prisma.verse.findMany({
+  const client = tx ?? prisma;
+  return client.verse.findMany({
     where: { bookId, verse: { gte: 1 }, ...(chapter ? { chapter } : {}) },
     orderBy: [{ chapter: "asc" }, { verse: "asc" }],
   });

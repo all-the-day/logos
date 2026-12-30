@@ -24,6 +24,8 @@ const DAY_MS = 86400000;
 const day = (n: number) => new Date(FIXED_NOW.getTime() + n * DAY_MS);
 
 export async function clearDb() {
+  await prisma.topicVerse.deleteMany();
+  await prisma.topic.deleteMany();
   await prisma.card.deleteMany();
   await prisma.plan.deleteMany();
   await prisma.checkin.deleteMany();

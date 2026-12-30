@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import * as userDb from "@/db/user";
 import { requireAdmin } from "@/lib/auth";
+import { handleApiError } from "@/lib/api-error";
 
 // GET /api/users — 仅管理员查看用户列表
 export async function GET() {
@@ -12,7 +13,6 @@ export async function GET() {
     const users = await userDb.findAllUsers();
     return NextResponse.json({ users });
   } catch (error) {
-    const msg = error instanceof Error ? error.message : "获取用户列表失败";
-    return NextResponse.json({ error: msg }, { status: 500 });
+    return handleApiError(error, "获取用户列表失败");
   }
 }

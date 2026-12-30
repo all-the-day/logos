@@ -57,20 +57,16 @@ function toNextInterval(due: Date) {
 }
 
 /**
- * 单卡评分（保留原有调用方式）：读取 → 计算 → 写入。
+ * 单卡评分：复用 rateCardsAtomic 的事务路径（读取 → FSRS 计算 → 写入同一事务）。
  * 返回 null 表示卡片不存在或不属于该用户。
  */
 export async function rateCard(userId: number, cardId: number, rating: Rating) {
-  const existing = await cardDb.getCardById(cardId, userId);
-  if (!existing) return null;
-
-  const pending = buildRatingUpdate(existing, rating);
-  const saved = await cardDb.updateCard(existing.id, userId, pending.data);
-  if (!saved) return null;
-
+  const result = await rateCardsAtomic(userId, [{ cardId, rating }]);
+  if (!result || result.cards.length === 0) return null;
+  const card = result.cards[0];
   return {
-    card: saved,
-    nextInterval: toNextInterval(pending.due),
+    card,
+    nextInterval: toNextInterval(card.due),
   };
 }
 

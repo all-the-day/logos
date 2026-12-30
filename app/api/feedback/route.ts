@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
 import * as feedbackDb from "@/db/feedback";
 import { requireUser } from "@/lib/auth";
+import { handleApiError, parseJsonBody } from "@/lib/api-error";
+import { consumeKeyRateLimit } from "@/lib/login-rate-limit";
+
+const FEEDBACK_MAX_PER_WINDOW = 5;
+const FEEDBACK_WINDOW_MS = 60_000;
 
 export async function GET() {
   const user = await requireUser();
@@ -14,8 +19,7 @@ export async function GET() {
         : await feedbackDb.getAllFeedback(user.id);
     return NextResponse.json({ feedback });
   } catch (error) {
-    const msg = error instanceof Error ? error.message : "获取反馈失败";
-    return NextResponse.json({ error: msg }, { status: 500 });
+    return handleApiError(error, "获取反馈失败");
   }
 }
 
@@ -25,23 +29,35 @@ export async function POST(request: Request) {
 
   try {
     const text = await request.text();
-    if (!text) return NextResponse.json({ error: "请求体为空" }, { status: 400 });
-    const { type, content } = JSON.parse(text);
+    const body = parseJsonBody<{ type?: unknown; content?: unknown }>(text);
+    const { type, content: rawContent } = body;
+    if (typeof rawContent !== "string") {
+      return NextResponse.json({ error: "缺少 type 或 content" }, { status: 400 });
+    }
+    const content = rawContent.trim();
     if (!type || !content) {
       return NextResponse.json({ error: "缺少 type 或 content" }, { status: 400 });
     }
-    if (!["bug", "suggestion", "other"].includes(type)) {
+    if (!["bug", "suggestion", "other"].includes(type as string)) {
       return NextResponse.json({ error: "无效类型" }, { status: 400 });
     }
     if (content.length > 2000) {
       return NextResponse.json({ error: "内容过长（最多 2000 字）" }, { status: 400 });
     }
 
-    const feedback = await feedbackDb.createFeedback(user.id, type, content);
+    // 输入校验通过后才计入限流窗口（无效提交不消耗配额）
+    const limit = consumeKeyRateLimit(`feedback:${user.id}`, FEEDBACK_MAX_PER_WINDOW, FEEDBACK_WINDOW_MS);
+    if (!limit.allowed) {
+      return NextResponse.json(
+        { error: "提交太频繁，请稍后再试" },
+        { status: 429, headers: { "Retry-After": String(limit.retryAfterSec) } }
+      );
+    }
+
+    const feedback = await feedbackDb.createFeedback(user.id, type as string, content);
     return NextResponse.json({ feedback });
   } catch (error) {
-    const msg = error instanceof Error ? error.message : "提交反馈失败";
-    return NextResponse.json({ error: msg }, { status: 500 });
+    return handleApiError(error, "提交反馈失败");
   }
 }
 
@@ -54,19 +70,22 @@ export async function PATCH(request: Request) {
 
   try {
     const text = await request.text();
-    if (!text) return NextResponse.json({ error: "请求体为空" }, { status: 400 });
-    const { id, status } = JSON.parse(text);
-    if (!id || !["open", "resolved"].includes(status)) {
+    const body = parseJsonBody<{ id?: unknown; status?: unknown }>(text);
+    const { id, status } = body;
+    const numericId = Number(id);
+    if (!id || !Number.isSafeInteger(numericId) || numericId <= 0) {
+      return NextResponse.json({ error: "参数无效" }, { status: 400 });
+    }
+    if (!["open", "resolved"].includes(status as string)) {
       return NextResponse.json({ error: "参数无效" }, { status: 400 });
     }
 
-    const result = await feedbackDb.updateFeedbackStatusAdmin(Number(id), status);
+    const result = await feedbackDb.updateFeedbackStatusAdmin(numericId, status as string);
     if (result.count === 0) {
       return NextResponse.json({ error: "反馈不存在" }, { status: 404 });
     }
     return NextResponse.json({ success: true });
   } catch (error) {
-    const msg = error instanceof Error ? error.message : "更新反馈失败";
-    return NextResponse.json({ error: msg }, { status: 500 });
+    return handleApiError(error, "更新反馈失败");
   }
 }

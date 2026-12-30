@@ -13,18 +13,6 @@ export interface VerseData {
   content: string;
 }
 
-/** 卡片 FSRS 快照：撤销评分时按卡恢复（连背组内每张卡独立保存） */
-export interface CardSnapshot {
-  cardId: number;
-  stability: number;
-  difficulty: number;
-  reps: number;
-  lapses: number;
-  state: string;
-  lastReview: Date | string | null;
-  due: Date | string;
-}
-
 // 学习任务：verse 字段 + 卡片状态，供 UI 用
 export interface TaskData extends VerseData {
   bookName: string;
@@ -44,8 +32,6 @@ export interface TaskData extends VerseData {
   passageVerses?: Array<{ verse: number; content: string }>;
   /** 连背组内含未学经节：整组先查看再背诵（自由练习的混合范围） */
   hasNew?: boolean;
-  /** 连背组内每张卡的独立快照（撤销用；单节任务为空） */
-  passageCards?: CardSnapshot[];
 }
 
 // Plan

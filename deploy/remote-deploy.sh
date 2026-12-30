@@ -29,6 +29,18 @@ fi
 cp -f "$REL/deploy/ecosystem.config.js" "$BASE/shared/ecosystem.config.js"
 cp -f "$REL"/deploy/*.sh "$BASE/shared/"
 
+# Schema 门禁（切软链之前）：生产库缺本次代码所需的表或字段时直接中止，线上继续跑旧版本。
+# 由 CI 用全新临时库导出 deploy/schema-expected.sql 随产物打包。
+if [ -f "$REL/deploy/schema-expected.sql" ] && [ -f "$REL/deploy/check-schema.py" ]; then
+  if [ ! -f "$BASE/prisma/dev.db" ]; then
+    echo "❌ 找不到生产数据库 $BASE/prisma/dev.db，拒绝部署"
+    exit 1
+  fi
+  python3 "$REL/deploy/check-schema.py" "$BASE/prisma/dev.db" "$REL/deploy/schema-expected.sql"
+else
+  echo "警告：产物缺少 schema-expected.sql 或 check-schema.py，跳过 schema 门禁（仅限旧版本手动部署）"
+fi
+
 # 切软链：PM2 始终通过 current 启动
 PREV="$(readlink -f "$BASE/current" 2>/dev/null || true)"
 

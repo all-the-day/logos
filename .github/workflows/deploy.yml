@@ -38,8 +38,28 @@ jobs:
       - name: 生成 Prisma Client
         run: npx prisma generate
 
+      - name: ESLint 门禁
+        run: npm run lint
+
+      - name: 初始化测试库并跑全量测试门禁（失败则不部署）
+        env:
+          DATABASE_URL: file:./test.db
+        run: |
+          rm -f .env
+          npx prisma db push --skip-generate
+          npm run test
+
       - name: 构建（next build，standalone 输出）
         run: npm run build
+
+      - name: 导出预期数据库 schema（用于服务器部署前门禁）
+        env:
+          DATABASE_URL: file:/tmp/schema-expected.db
+        run: |
+          rm -f .env /tmp/schema-expected.db
+          npx prisma db push --skip-generate
+          node deploy/export-schema.mjs deploy/schema-expected.sql
+          cp prisma/schema.prisma deploy/schema.prisma
 
       - name: 组装产物
         run: |
@@ -49,7 +69,7 @@ jobs:
           # data/*.db 不入库，CI 里不存在；运行时由服务器 shared/data 软链提供
           rm -rf .next/standalone/data
           mkdir -p .next/standalone/deploy
-          cp deploy/remote-deploy.sh deploy/ecosystem.config.js .next/standalone/deploy/
+          cp deploy/remote-deploy.sh deploy/ecosystem.config.js deploy/check-schema.py deploy/schema-expected.sql deploy/schema.prisma .next/standalone/deploy/
           # standalone 里可能带上本地 .env，以及 Prisma 引擎下载残留的 .tmp 大文件
           rm -f .next/standalone/.env .next/standalone/.env.local
           if [ -d .next/standalone/node_modules/.prisma ]; then

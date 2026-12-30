@@ -20,13 +20,16 @@ export default async function PlanPage() {
 
   const planDetails = await planService.getActivePlanDetails(user.id);
 
+  // 单次渲染取同一个 now，摘要与 /learn 队列（以及今日复习/新卡计数）使用同一时间基准
+  const now = new Date();
+
   let progress = null;
   let todaySummary = null;
   let todayReviewed = 0;
   let todayNewCount = 0;
   if (planDetails) {
     progress = await cardDb.getCardProgress(planDetails.plan.bookId, user.id);
-    todaySummary = await learnService.getTodaySummary(user.id);
+    todaySummary = await learnService.getTodaySummary(user.id, now);
     todayReviewed = await cardDb.getTodayReviewedCount(user.id);
     todayNewCount = await cardDb.getTodayNewCount(user.id, planDetails.plan.bookId);
   }

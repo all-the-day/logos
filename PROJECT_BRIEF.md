@@ -2,7 +2,7 @@
 
 > 本文件记录项目当前状态（目录、库存、进度、已知问题、下一步）。
 > 长期规则与不变量见 `AGENTS.md`；运维细节见 `docs/OPERATIONS.md`。
-> 最近同步：2026-12-18。**事实以代码与数据库为准，不凭本文推断。**
+> 最近同步：2026-12-30。**事实以代码与数据库为准，不凭本文推断。**
 
 ---
 
@@ -16,7 +16,7 @@ Logos（"太初有道"）是一款**中文圣经背诵学习 APP**，移动端�
 | 路径 | `D:\AIWorkSpace\project\logos` |
 | 技术栈 | Next.js 15.5 (App Router) + React 19 + TypeScript + Tailwind v4 + shadcn/ui + Prisma 6 + SQLite |
 | 运行时 | Node.js ≥ 22（`node:sqlite` 依赖）；`package.json#engines` |
-| 版本 | 0.1.0 |
+| 版本 | 0.2.0 |
 | 语言 | 全中文 UI，内容为中文恢复本 |
 
 核心玩法：
@@ -35,7 +35,7 @@ npm run dev          # 开发：http://localhost:3000
 npm run build        # 生产构建（本地/CI 用；禁止在 1.6G 生产服务器上执行）
 npm start            # 本地生产运行（默认输出；服务器用 standalone，见 deploy/README.md）
 npm run lint         # ESLint
-npm run test         # Vitest 单测 + 集成测试（当前 24 文件 / 212 用例）
+npm run test         # Vitest 单测 + 集成测试（当前 34 文件 / 291 用例）
 ASR_PROVIDER=mock npm run dev  # 本地语音联调（mock，仅开发环境）
 npm run test:db:reset # 重建 prisma/test.db（精确路径保护）
 npm run db:push      # 同步 schema 到 SQLite
@@ -65,18 +65,20 @@ app/
 ├── learn/                学习页（今日队列：复习+新卡）
 ├── practice/             自由练习（指定书卷/章/节范围，复用学习动线）
 ├── outline/              背纲目（按书卷×层级档位串背章节标题；只读，无 API Route、不写 FSRS）
+├── topics/               主题背经（目录/详情/会话；复用 LearnClient 与共享 Card；Demo）
 ├── settings/             用户卡/数据管理/统计/反馈/关于
 ├── login/                登录页
 ├── error.tsx / loading.tsx / not-found.tsx
 └── api/
     ├── auth/{login,logout,me,register}  注册仅管理员
     ├── plan/route.ts     GET 详情 / POST 创建(含批量建卡) / DELETE 删除
-    ├── card/route.ts     POST FSRS评分 / PUT 撤销恢复（UI 已不再调用，遗留接口） / GET 到期卡
+    ├── card/route.ts     POST FSRS评分（ratings ≤50）/ GET 到期卡（PUT 撤销已于 2026-12-30 移除）
     ├── practice/route.ts GET 章节节号信息 / POST 开始练习（校验范围+幂等补卡）
+    ├── topics/route.ts   POST 开始主题背经（校验 slug 格式+长度、主题存在、幂等补卡）
     ├── checkin/route.ts  POST 签到 / GET 状态
     ├── data/route.ts     GET 导出 / POST 导入 / DELETE 清除
-    ├── annotation/route.ts  GET 纲目/注解/串珠（学习流已不用，数据暂留）
-    ├── book/import/route.ts  经文导入
+    ├── annotation/route.ts  GET 纲目/注解/串珠（需登录；学习流已不用，数据暂留）
+    ├── book/import/route.ts  经文导入（GET 需登录；POST 仅管理员）
     ├── asr/route.ts      在线语音识别代理（鉴权/限流/WAV 校验）
     ├── stats/route.ts    统计
     ├── feedback/route.ts 反馈 CRUD
@@ -90,15 +92,16 @@ components/
 ├── DiffSpans.tsx         差异分段渲染（经文与纲目共用，避免配色漂移）
 ├── ToastProvider.tsx     轻量 toast（useToast）
 └── ui/                   shadcn 基础组件（button/card/badge/input/label/select/separator/tabs/dialog）
-services/  card.ts(评分业务: rateCard) checkin.ts learn.ts outline.ts(纲目档位/分组) plan.ts practice.ts verse.ts
-db/        card.ts checkin.ts feedback.ts outline.ts plan.ts session.ts user.ts verse.ts
-lib/       auth.ts(会话/scrypt) fsrs.ts(算法) compare.ts(LCS) dailyverse.ts date.ts import-book.ts import-outline.ts(纲目导入) outline.ts(纲目纯函数) practice.ts(自由练习参数校验) prisma.ts utils.ts
+services/  card.ts(评分业务: rateCard) checkin.ts learn.ts outline.ts(纲目档位/分组) plan.ts practice.ts topic.ts(主题背经) verse.ts
+db/        card.ts checkin.ts feedback.ts outline.ts plan.ts session.ts topic.ts user.ts verse.ts
+lib/       auth.ts(会话/scrypt) fsrs.ts(算法) compare.ts(LCS) dailyverse.ts date.ts import-book.ts import-outline.ts(纲目导入) outline.ts(纲目纯函数) practice.ts(自由练习参数校验) topic.ts(主题解析/引用) import-topic.ts(主题导入) prisma.ts utils.ts
+content/topics/ 主题系列清单（人工审校的经节引用，权威内容源；Demo: demo.json 福音/信心）
 lib/asr/   config.ts(开关) index.ts(provider 选择) types.ts step.ts(阶跃星辰 SSE) tencent.ts(腾讯云) mock.ts(本地联调) wav.ts(16k PCM 校验) hotwords.ts rate-limit.ts
 lib/audio/ recorder.ts(MediaRecorder + 16k WAV 转码)
 types/index.ts            全局类型
 prisma/    schema.prisma seed.ts
-scripts/   create-local-user.ts(本地造号) sync-outlines.ts(只重建纲目) deploy.ps1 extract-verses.ts(已废弃) gen-icons.py(生成 APK 图标)
-public/    manifest.json sw.js（已停用，不再注册） icons
+scripts/   create-local-user.ts(本地造号) sync-outlines.ts(只重建纲目) sync-topics.ts(重建主题目录) gen-icons.py(生成 APK 图标)
+public/    manifest.json sw.js（自毁注销脚本：清旧缓存并注销历史 SW，页面不再注册） icons
 www/       Capacitor 壳占位资源（启动等待页 index.html + icon.png，APK 用）
 tools/feedback/  反馈闭环脚本（pull.ts/close.ts/lib.ts/README.md；inbox.md 为生成物不入库）
 capacitor.config.json  APK 壳配置（appId / appName / server.url → 线上站点）
@@ -112,7 +115,7 @@ data/      bible.db(恢复本)  ← 不入 git；服务器上放 shared/data 供
 
 ---
 
-## 4. 数据模型（prisma/schema.prisma，SQLite，10 张表）
+## 4. 数据模型（prisma/schema.prisma，SQLite，12 张表）
 
 ```
 User 1─→N Plan / Card / Checkin / Feedback / Session
@@ -124,11 +127,16 @@ Card: stability, difficulty, elapsedDays, scheduledDays, reps, lapses,
 Checkin: @@unique([userId, date])，date 为本地日期字符串 YYYY-MM-DD
 Outline: bookId, bookName, chapter, section, level, seq(卷内文档顺序), content(原始标题行)
         @@unique([bookId, seq])；**不与 Book/Verse 建外键**（覆盖全 66 卷，背纲目不需要经文正文）
+Topic: slug(唯一), series, name, summary, position
+TopicVerse: topicId, verseId, position；@@unique([topicId, position]) / @@unique([topicId, verseId])
+        ——主题背经静态目录，引用现有 Verse；由 content/topics/*.json 经 npm run db:topics 整表重建
 ```
 
 FSRS 卡状态机：`NEW → LEARNING → REVIEW`，AGAIN 时进入 `RELEARNING`。
 
 **Outline 全量入库**：`npm run db:seed` 或 `npm run db:outline` 从 `data/bible.db` 的 `outline` 表（`flag = 0`）导入 66 卷 / 3042 条，按卷整卷重建，可重复执行（已实测重跑数量不变、无重复）。
+
+**Topic 主题目录**：`npm run db:topics` 从 `content/topics/*.json`（人工审校的经节引用）重建，引用到不存在的经节或篇首标题（`verse = 0`）时整体中止不落库。Demo 内容：1 个系列「信仰基要」/ 2 个主题（福音 13 节、信心 13 节）/ 27 节。
 
 ### 已入库数据（2026-08-10 实测 dev.db）
 
@@ -191,16 +199,23 @@ FSRS 卡状态机：`NEW → LEARNING → REVIEW`，AGAIN 时进入 `RELEARNING`
 
 ### 6.4 背纲目 /outline（2026-11-10）
 - **定位**：独立的参考背诵系列，背恢复本经文章节标题。**不建卡片、不写 FSRS、不占每日新卡配额、不做复习调度**，背完即止（不记录长期进度）。与「学习流不展示纲目」的约束不冲突——那是背诵页不弹辅助内容，这里是纲目本身作为背诵对象。
-- **入口**：Plan 页书卷进度卡底部信息行右侧「背纲目 →」次要 tag 链接，与「自由练习 →」并列；无计划时在自由练习按钮旁同一行。不进底部导航（仍为计划/设置两项）。
+- **入口**：Plan 页书卷进度卡底部信息行右侧「主题背经 →」「自由练习 →」「背纲目 →」三个并列次要 tag 链接之一；无计划时位于新建计划表单下方同一行。不进底部导航（仍为计划/设置两项）。
 - **书卷范围**：跟着当前计划——有计划时书卷**锁死**为计划书卷（不显示书卷选择器，链接只带 `?tier=`，带其他 `book` 参数会明确提示"当前计划是《X》，只能背该卷纲目"）；无进行中计划时才可自由选 66 卷中的任意一卷（链接带 `?book=&tier=`）。
 - **档位**：先选书卷再选「背到哪一层」。档位按每卷**实际存在**的层级归一，第 1 档永远是本卷最粗一级（罗马书 8 条主干；撒母耳记下/列王记下是上卷续篇、纲目从 L2 起；路得记只有一层）。实测全 66 卷档位 1–6 档不等。
 - **分批**：一次会话 = 一卷 × 一档。超出 `MAX_OUTLINE_GROUP = 16` 条时按最粗层切块并贪心合并相邻块，单块仍超限才递归下分（父条目并入第一组）。实测最大组 18 条（创世记第 5 档）。
 - **判定**：只要求默写**标题正文**，编号（叁/3/a）与经节范围（三21～五11）不用写、结果页逐条列出供核对。比对前抹掉破折号、波浪号、标点、空白。**逐行独立比对**（第 i 行对第 i 条），顺序写反 = 两条都错。沿用 90% 通过线、会话内原地重练、按钮语义色表达状态（未通过只有橙色「重新练习」），最后一项主按钮为「下一组」（无「完成」按钮）。
   - 组整体准确率按 `compareVerse` 归一化（忽略标点/空白）后的目标字数加权；2026-12-17 修复：此前用含原始标点的 `target.length` 做分母、用未归一化 segments 数对字，标题里带「，」「、」等时逐行全对也会被算成"漏字"、短标题甚至掉到 90% 以下。当前分子和分母都按忽略标点后的目标字数加权。
-- **数据**：`Outline` 表全 66 卷 3042 条，由 `lib/import-outline.ts` 从 `data/bible.db#outline`（`flag = 0`）导入；`parseOutlineContent` 的范围识别兼容书卷缩写、全角数字、章节间空格与逗号分隔，避免范围混入必背标题。`npm run db:seed` 顺带同步，`npm run db:outline` 可单独重建。只读页面，**无 API Route**。
+- **数据**：`Outline` 表全 66 卷 3042 条，由 `lib/import-outline.ts` 从 `data/bible.db#outline`（`flag = 0`）导入；`parseOutlineContent` 的范围识别兼容书卷缩写、全角数字、章节间空格与逗号分隔，避免范围混入必背标题。`npm run db:seed` 顺带同步，`npm run db:outline` 可单独重建。只读页面，**无 API Route**。**生产库 2026-12-30 补建 `Outline` 表并导入 66 卷 / 3042 条**（此前线上只有旧表、没有 `Outline`，`/outline` 报 `main.Outline does not exist`）；修复前备份 `prisma/dev.db.bak-20261230-outline`，修复后留 `prisma/dev.db.bak-20261230-after-outline`。
 - **未做（可扩展）**：不提供语音输入（一行一条，ASR 不产生换行）；不记录背诵历史；不出题式反查（给范围说标题）。
 
-### 6.5 其他页面
+### 6.5 主题背经 /topics（2026-12-24，Demo）
+- **定位**：按主题归拢经节来背诵（如「福音」「信心」），主题数据是 `content/topics/*.json` 人工审校的经节引用（书卷+章+起止节，不写正文），由 `npm run db:topics` 整表重建 `Topic`/`TopicVerse`。**复用现有 `Card`/FSRS，不建第二套记忆**：主题只引用 `Verse`，同一节可属于多个主题并共用一张 Card；主题背诵本身不做每日配额检查，但评分照常写 FSRS 与 `introducedAt`（写后进入复习队列），因此与自由练习同理：在主题中首次学会计划书卷的新卡会扣减当日 `/learn` 剩余新卡额度（2026-12-30 确认统一口径）。主题 JSON 校验区间不重叠（含部分重叠）、单主题 ≤100 节、slug ≤64 位；导入器把书卷按需导入、引用校验、整表重建放在同一事务中，任一引用非法整体回滚。
+- **入口**：Plan 页书卷进度卡底部信息行右侧第三个次要 tag「主题背经 →」，与「自由练习 →」「背纲目 →」并列；无计划时位于新建计划表单下方同一行。不加入底部导航。
+- **目录页**：单列分组列表（不做方格卡片网格）：页首「基础」分区收纳自由练习 / 背纲目；主题按系列分组、细线分隔，每行主题名 + 摘要 + 已学 X/N。点主题进详情：摘要、细进度条（已学 X/N）、按主题编排顺序的经节列表（新的/学习中/已掌握）、底部主按钮「开始背诵」。
+- **会话**：`POST /api/topics` 校验主题并幂等补建卡片（不重置已有卡片）→ 跳 `/topics?topic=slug&start=1`，按 `TopicVerse.position` 顺序（跨书卷不按章节重排）交给 `LearnClient`（`session` 配置：徽标「主题背经」、返回主题、完成文案「主题背诵完成！」/「完成背诵」）。单节精背；通过后评分仍走 `/api/card`。卡片缺失（清空数据后打开旧链接）返回 409 回详情页。
+- **未做（Demo 范围）**：不做连背分组、不做完成徽章/历史、不做主题搜索与自定义主题；语音入口仍关闭。
+
+### 6.6 其他页面
 - **/settings**：用户卡（退出登录/后台入口）→ 数据管理（Tabs：备份/恢复/清除）→ 数据统计 3 项 → 反馈 → 关于。备份恢复保留连背设置、完整 FSRS 字段与 `introducedAt`；日期、范围和经文引用先校验，缺少对应书卷/经文时会拒绝导入并给出提示。
 - **数据恢复校验**：恢复前校验计划、经节引用、有效日历日期与 FSRS 字段边界；卡片日期拒绝 `2026-02-30` 这类被 `Date` 自动进位的值，`elapsedDays/scheduledDays/reps/lapses` 必须是非负 32 位整数，错误输入在替换活动计划前整体拒绝。已有卡片保留原来的合并策略；导入结果明确提示未恢复卡片数量。
 - **/admin**：用户管理（仅 admin）
@@ -215,7 +230,7 @@ FSRS 卡状态机：`NEW → LEARNING → REVIEW`，AGAIN 时进入 `RELEARNING`
 - **双主题** CSS 变量（`:root` 浅色 + `.dark` 深色），oklch 中性灰阶，无品牌色
 - 圆角 `--radius: 0.625rem`（10px）；`@utility glass` 毛玻璃
 - 进度三色语义（可换色相但语义保留）：绿=已掌握 / 橙=学习中 / 蓝=新
-- 移动优先：`max-w-lg`（448px）单列，底部 3 项固定导航，body `pb-16`
+- 移动优先：`max-w-lg`（448px）单列，底部 2 项固定导航（计划/设置，`BottomNavWrapper` 白名单，兼容 `env(safe-area-inset-bottom)`），body `pb-[calc(4rem+env(safe-area-inset-bottom))]`
 - 图标：lucide（组件内联 SVG）
 - 设计参考：`.codebuddy/plan/ui-designer-brief.md`（视觉线框）、`.codebuddy/plan/ui-agent-reference.md`（工程视角）
 
@@ -263,30 +278,36 @@ FSRS 卡状态机：`NEW → LEARNING → REVIEW`，AGAIN 时进入 `RELEARNING`
 
 **2026-12-18 统计口径修正**：`/api/stats` 的 `verses` 现在只统计 `verse >= 1` 的书库正文经节，排除诗篇等数据中的篇首标题；设置页文案改为「书库经节」，卡片与签到仍按当前用户隔离统计，并新增接口集成测试。
 
+**2026-12-30 整体 CR 修复批次（已解决）**：
+- **学习流**：填空模式跨任务泄漏到连背组导致卡死/显示挖空原文已修复（统一 `effectiveFillMode = fillMode && !isPassage`）；背诵态 `Enter` 不再劫持聚焦按钮/链接；背纲目结果页 `Space` 排除聚焦控件、「再背一遍」在计划锁卷时不带 `book` 参数；`getDailyVerse` 排除 `verse=0` 篇首标题；`/practice` 去掉重复返回条。
+- **安全与数据事务**：删除无调用方的 `PUT /api/card` 与 `CardSnapshot`/`passageCards` 死字段；单卡评分 `rateCard` 复用事务路径 `rateCardsAtomic`；计划创建/修改（软删+建计划+补卡）单事务并校验 `bookId`/`versesPerDay(1–10)`/`passageSize(2–10)`；数据恢复与清除包进单事务（仅 P2002 视为已存在跳过，其它异常整体回滚）+ 10MB 请求体上限（413）；新增 `lib/api-error.ts` 收敛所有 API 异常（不再回传 Prisma/路径原文）；登录按 IP+用户名失败限流（10 分钟 20 次，429）+ login/logout Origin 校验 + `destroySession` 完整清除 cookie；`/api/annotation`、`/api/book/import` GET 补鉴权；反馈限流 5 次/分；签到并发 P2002 幂等；Plan 摘要与队列共享 `now`。
+- **主题背经**：区间重叠校验、单主题 ≤100 节、slug ≤64 位正则校验；`import-topic.ts` 把书卷按需导入+引用校验+主题重建放在同一事务（失败全回滚）；目录查询去 N+1；空态不暴露运维命令。配额口径与自由练习统一（会扣当日新卡额度）。
+- **部署与工程**：`deploy.yml` 增加 ESLint + 全量测试门禁；导出全新临时库 DDL `deploy/schema-expected.sql` 与 `prisma/schema.prisma` 到产物，服务器 `remote-deploy.sh` 在切软链前用 `deploy/check-schema.py` 阻断 schema 不匹配发布；修正文档中在服务器旧 checkout 裸跑 `prisma db push` 会删新表的危险指引；`tests/fixtures/setup.ts` 改为顶层立即执行；清理废弃 `scripts/extract-verses.ts`、`scripts/deploy.ps1`、`data/bible_kjv.db`，`public/sw.js` 改为自毁注销脚本；移动端底栏 `safe-area-inset-bottom` 与 `aria-current`、PWA 主题色 #ffffff、底栏白名单测试补齐。
+
 未处理项：
-1. **`PUT /api/card`（撤销恢复）无调用方**：评分撤销已从 UI 移除，路由仍在（含连背 `cards` 批量恢复与日期校验）。要么删除路由 + `CardSnapshot`/`passageCards` 死字段，要么补回撤销能力，需单独决定。
-2. **`TaskData.passageCards` 只产出不消费**：`services/learn.ts` 仍为每个连背组生成组内快照，UI 已不用（原撤销用）。
-3. **积压时减少新卡**：`MAX_REVIEW_PER_DAY=50` 仍为死上限（评审建议项，待做）。
-4. **评分按钮显示下次间隔**：`POST /api/card` 已返回 `nextInterval`，前端未展示（评审建议项，待做）。
-5. **同一卡片并发评分**：`services/card.ts#rateCard` 仍是读—改—写；`Card.updatedAt` 可作为现有并发令牌候选，但单卡/连背重试策略及重复提交语义需先明确，再补回归测试。
+1. **积压时减少新卡**：`MAX_REVIEW_PER_DAY=50` 仍为死上限（评审建议项，待做）。
+2. **评分按钮显示下次间隔**：`POST /api/card` 已返回 `nextInterval`，前端未展示（评审建议项，待做）。
+3. **依赖安全审计（2026-12-30）**：`npm audit` 全依赖 35 项（5 critical、15 high、15 moderate），`npm audit --omit=dev` 11 项（0 critical、7 high、4 moderate，主要涉及 sharp/libvips、source-map-js、腾讯 ASR SDK 传递依赖 uuid），待单独评估升级。
 6. **依赖安全审计（2026-12-18）**：更新后 `npm audit` 全依赖仍报告 34 项（5 critical、14 high、15 moderate）；`npm audit --omit=dev` 报告 11 项（0 critical、7 high、4 moderate）。原先 Next.js / Capacitor Android 的 critical 已消除；剩余直接项涉及 Prisma 7 与 Next 16 的升级路径，另有传递依赖需单独分级处理，未运行批量 `audit fix`。
 
 ---
 
 ## 9. 测试现状与建议
 
-**现状（2026-12-18 实测：25 文件 / 214 用例全绿）**：
-- 单元测试：`lib/fsrs`（15，含 peeked 封顶与 90% 通过线）、`lib/compare`（23，含全组合还原、连背按节拆分、短经节填空最少挖一字）、`lib/date`（12）、`lib/asr`（20：WAV 校验/热词/限流/provider 选择/mock/Step SSE）、`lib/outline`（37：标题解析含真实范围格式、档位归一、分批不切碎/不丢条、逐条比对含顺序写反与漏条、标点全对 100% 及整体加权回归）
+**现状（2026-12-30 实测：34 文件 / 291 用例全绿）**：
+- 单元测试：`lib/fsrs`（15，含 peeked 封顶与 90% 通过线）、`lib/compare`（23，含全组合还原、连背按节拆分、短经节填空最少挖一字）、`lib/date`（12）、`lib/asr`（20：WAV 校验/热词/限流/provider 选择/mock/Step SSE）、`lib/outline`（37：标题解析含真实范围格式、档位归一、分批不切碎/不丢条、逐条比对含顺序写反与漏条、标点全对 100% 及整体加权回归）、`lib/topic`（10：主题内容校验/范围展开/引用区间展示）
 - 集成测试：学习队列 14 场景（隔离/排序/上限 50/统一 `now`/每日新卡配额）、连背分组 4、连背评分可靠性 8（整组原子写入/归属校验/重复 ID/故障回滚）、修改计划 6（含排除 `verse = 0` 与 DB 层用户归属）、统计接口 1（排除 `verse = 0` 并按用户隔离）、备份恢复 6（连背与 FSRS 状态保真/拒绝缺失经文/日期与整数边界/坏计划不破坏现有计划）、Card DateTime 存储诊断 2、卡片 DB/当日/`introducedAt` 4、反馈 admin 3
 - 组件测试（jsdom + @testing-library/react）：`OutlineSetupClient` 5（计划书卷锁死无选择器、有计划链接只带 tier、无计划需选卷、回填书卷档位正确、错误提示）、`LearnClient` 10（跨节状态隔离、最后一项即结束、未通过只显示重新练习、不限次数原地重练、通过才入库且补考封顶 GOOD、Space 状态与焦点按钮行为、填空一致性与短经节、最后一项未通过 Space 不结束、多章任务不显示章节快速跳转）、`passage` 3（一组一评、未通过原地重练、混合组先看再背）、`practice` 3、`PlanClient` 4（签到反馈、显示今日完成数）、`OutlineSessionClient` 7（查看态不泄露标题、未通过无前进按钮、通过后双按钮与语义色、下一组（无「完成」按钮）、原地重练、编号范围核对、空输入禁用提交）、`VerseReciter` 4、`voice-gate` 4
 - 集成测试（自由练习）：参数校验 5 组 + 服务 14 组（补卡幂等/并发降级、章末解析、越界 400、真实节数上限、跨用户隔离、缺卡 409、连背分组与混合状态不缩组、0 节排除、章节隔离）
+- 集成测试（主题背经）：7 场景（目录系列分组与已学数隔离、详情按主题编排顺序、startTopic 幂等补卡不重置已有卡、未知主题 404、getTopicTasks 跨书卷按 position 排序、缺卡 409、同一节跨主题共用 Card）
 - 测试库隔离：`prisma/test.db` + `tests/fixtures/setup.ts` 进程级校验 + `reset-test-db.ts` 精确路径保护（拒绝 dev.db）
-- 当前共 **214 个用例**；`npm run test` / `test:db:reset`。`test:coverage` 仅统计 5 个核心文件（`lib/fsrs`、`lib/compare`、`lib/date`、`services/learn`、`db/card`），实测 **92.37% stmts / 94.73% branch**（`db/card.ts` 偏低 64%，其余 95%+）
+- 当前共 **291 个用例**；`npm run test` / `test:db:reset`。`test:coverage` 统计 10 个核心文件（`lib/fsrs`、`lib/compare`、`lib/date`、`lib/outline`、`lib/topic`、`services/learn`、`services/card`、`services/outline`、`services/topic`、`db/card`）
+- `/topics` 冒烟（2026-12-24，本地生产 `npm start` + admin 账号）：目录页含基础分区与两个主题；`?topic=gospel` 详情 13 节全部"新的"；`POST /api/topics` 返回 `count 13 / created 8` 并补建卡片；`?topic=gospel&start=1` 会话页渲染正常；`POST /api/card` 通过后 FSRS 写入与前 3 张冒烟卡片已清理。
 - `/outline` 冒烟（2026-11-10，dev server + 临时账号）：有计划（罗马书）时表单显示「罗马书 · 当前计划」且无书卷选择器、`?tier=2` 正常开背（3 组/39 条）、`?book=50&tier=2` 明确报错；无计划时出现新旧约书卷选择器、`?book=8&tier=1`（路得记，dev.db 未导入经文）正常出 7 条。临时账号 / session / plan 已全部删除。
 
 **功能验收基线**（Plan v2 人工验证过，可作为回归清单）：
 1. 无计划：/plan 显示创建表单
-2. 有计划：日期顶栏 → 今日任务卡 → 签到卡/金句槽位 → 书卷进度卡（标题行右侧带三色图例，底部信息行带「自由练习 →」「背纲目 →」两个 tag）
+2. 有计划：日期顶栏 → 今日任务卡 → 签到卡/金句槽位 → 书卷进度卡（标题行右侧带三色图例，底部信息行带「主题背经 →」「自由练习 →」「背纲目 →」三个 tag）
 3. 摘要数字与 /learn 队列实际数量一致（复习+新卡）
 4. 主按钮唯一入口 /learn；/review 应 404
 5. 签到→金句动线：未签到显签到卡，签到后同一位置变金句
@@ -298,6 +319,7 @@ FSRS 卡状态机：`NEW → LEARNING → REVIEW`，AGAIN 时进入 `RELEARNING`
 **下一步建议**：
 - E2E：Playwright（未装），配置 `serviceWorkers: "block"` 避免 PWA 缓存干扰；主流程登录→建计划→学习→签到→导出
 - API 鉴权集成测试：未登录写接口 401、跨用户隔离、重复签到幂等、建计划事务性
+- 主题背经 Demo 后续：扩充 `content/topics/*.json` 的主题与系列（按需补导入其余书卷经文）、加主题分批与连背、`TopicSeries` 表（若系列需要排序/简介）、组件测试 `TopicsClient`/`TopicDetailClient`；`page.tsx` 里 `if (topicSlug)` 分支已改为同一页渲染 `TopicRoute`，后续可直接并入。
 
 ---
 

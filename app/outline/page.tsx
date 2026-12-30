@@ -84,5 +84,5 @@ export default async function OutlinePage({
     );
   }
 
-  return <OutlineSessionClient session={result.session} />;
+  return <OutlineSessionClient session={result.session} lockedBook={Boolean(planBook)} />;
 }

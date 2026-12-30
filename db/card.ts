@@ -90,7 +90,8 @@ export async function updateCard(
   }
 ) {
   return prisma.card.updateMany({ where: { id: cardId, userId }, data }).then(
-    (r) => (r.count > 0 ? prisma.card.findUnique({ where: { id: cardId } }) : null)
+    // 读回按 id + userId 双重过滤，避免越权返回他人卡片
+    (r) => (r.count > 0 ? prisma.card.findFirst({ where: { id: cardId, userId } }) : null)
   );
 }
 
@@ -115,7 +116,7 @@ export async function updateCardInTx(
 ) {
   const result = await tx.card.updateMany({ where: { id: cardId, userId }, data });
   if (result.count === 0) return null;
-  return tx.card.findUnique({ where: { id: cardId } });
+  return tx.card.findFirst({ where: { id: cardId, userId } });
 }
 
 /**
@@ -126,8 +127,9 @@ export function runInTransaction<T>(fn: (tx: Prisma.TransactionClient) => Promis
   return prisma.$transaction(fn);
 }
 
-export async function createCard(userId: number, verseId: number) {
-  return prisma.card.create({
+export async function createCard(userId: number, verseId: number, tx?: Prisma.TransactionClient) {
+  const client = tx ?? prisma;
+  return client.card.create({
     data: {
       userId,
       verseId,
@@ -151,9 +153,11 @@ export async function createCardFromBackup(
     lastReview?: Date | null;
     due?: Date;
     introducedAt?: Date | null;
-  }
+  },
+  tx?: Prisma.TransactionClient
 ) {
-  return prisma.card.create({
+  const client = tx ?? prisma;
+  return client.card.create({
     data: {
       userId,
       verseId: data.verseId,
@@ -171,8 +175,13 @@ export async function createCardFromBackup(
   });
 }
 
-export async function createCards(userId: number, verseIds: number[]) {
-  return prisma.card.createMany({
+export async function createCards(
+  userId: number,
+  verseIds: number[],
+  tx?: Prisma.TransactionClient
+) {
+  const client = tx ?? prisma;
+  return client.card.createMany({
     data: verseIds.map((verseId) => ({
       userId,
       verseId,
@@ -183,9 +192,14 @@ export async function createCards(userId: number, verseIds: number[]) {
 }
 
 /** 返回用户已拥有的卡片 verseId 集合（用于幂等建卡） */
-export async function getExistingCardVerseIds(userId: number, verseIds: number[]): Promise<Set<number>> {
+export async function getExistingCardVerseIds(
+  userId: number,
+  verseIds: number[],
+  tx?: Prisma.TransactionClient
+): Promise<Set<number>> {
   if (verseIds.length === 0) return new Set();
-  const rows = await prisma.card.findMany({
+  const client = tx ?? prisma;
+  const rows = await client.card.findMany({
     where: { userId, verseId: { in: verseIds } },
     select: { verseId: true },
   });
@@ -210,6 +224,7 @@ export async function getAllCards(userId: number) {
   });
 }
 
-export async function deleteAllCards(userId: number) {
-  return prisma.card.deleteMany({ where: { userId } });
+export async function deleteAllCards(userId: number, tx?: Prisma.TransactionClient) {
+  const client = tx ?? prisma;
+  return client.card.deleteMany({ where: { userId } });
 }

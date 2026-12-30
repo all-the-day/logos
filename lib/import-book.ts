@@ -3,6 +3,7 @@
  * 用于创建计划时的增量导入
  */
 import { prisma } from "./prisma";
+import type { Prisma } from "@prisma/client";
 import { resolve } from "path";
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -54,8 +55,30 @@ export async function isBookImported(bookIndex: number): Promise<boolean> {
 }
 
 // ── 按需导入单个书卷 ──────────────────────────────
-export async function importBookIfNeeded(bookIndex: number): Promise<boolean> {
-  if (await isBookImported(bookIndex)) return false; // 已存在，跳过
+/**
+ * 按需导入书卷；传入 tx 时并入外层事务（例如主题目录同步：
+ * 书卷导入 + 引用校验 + 主题重建同一事务，任一引用非法整体回滚）。
+ */
+export async function importBookIfNeeded(
+  bookIndex: number,
+  outerTx?: Prisma.TransactionClient
+): Promise<boolean> {
+  const client = outerTx ?? prisma;
+  const exists = await client.book.count({ where: { id: bookIndex } });
+  if (exists > 0) return false; // 已存在，跳过
+
+  const run = async (tx: Prisma.TransactionClient): Promise<boolean> => {
+    return importBookRows(tx, bookIndex);
+  };
+
+  if (outerTx) return run(outerTx);
+  return prisma.$transaction((tx) => run(tx));
+}
+
+async function importBookRows(
+  prisma: Prisma.TransactionClient,
+  bookIndex: number
+): Promise<boolean> {
 
   const bible = getBibleDb();
 
@@ -133,27 +156,24 @@ export async function importBookIfNeeded(bookIndex: number): Promise<boolean> {
     }
   }
 
-  // ── 事务导入：Book + Verses + Annotations 原子写入 ──
-  // 失败时整体回滚，不会留下残缺书卷
-  await prisma.$transaction(async (tx) => {
-    await tx.book.create({
-      data: { id: bookIndex, name: bookName, chapters: chapterSet.size },
-    });
-
-    await tx.verse.createMany({
-      data: verses.map((v) => ({
-        id: bookIndex * 100000 + v.chapter * 1000 + v.section,
-        bookId: bookIndex,
-        chapter: v.chapter,
-        verse: v.section,
-        content: v.content,
-      })),
-    });
-
-    if (annotations.length > 0) {
-      await tx.annotation.createMany({ data: annotations });
-    }
+  // Book + Verses + Annotations 在同一事务内写入（由外层 importBookIfNeeded 的 $transaction 或调用方外层事务提供）
+  await prisma.book.create({
+    data: { id: bookIndex, name: bookName, chapters: chapterSet.size },
   });
+
+  await prisma.verse.createMany({
+    data: verses.map((v) => ({
+      id: bookIndex * 100000 + v.chapter * 1000 + v.section,
+      bookId: bookIndex,
+      chapter: v.chapter,
+      verse: v.section,
+      content: v.content,
+    })),
+  });
+
+  if (annotations.length > 0) {
+    await prisma.annotation.createMany({ data: annotations });
+  }
 
   console.log(`  ${verses.length} verses, ${annotations.length} annotated`);
   return true;

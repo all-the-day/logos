@@ -13,7 +13,9 @@ export default async function LearnPage() {
   const user = await requireUser();
   if (!user) redirect("/login");
 
-  const result = await learnService.getTodayTasks(user.id);
+  // 单次渲染取同一个 now，队列与 Plan 页摘要使用同一时间基准
+  const now = new Date();
+  const result = await learnService.getTodayTasks(user.id, now);
 
   return (
     <LearnClient

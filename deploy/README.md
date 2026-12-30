@@ -150,23 +150,31 @@ pm2 save
 ### schema 变更（`prisma/schema.prisma`）
 
 **部署流程不会自动跑 `prisma db push`**，这是有意的：数据库变更必须先备份、单独确认。
+为防止「代码先上线、表没建」导致线上 500，`remote-deploy.sh` 会在**切换 `current` 软链之前**运行 `deploy/check-schema.py` 比对生产库，发现缺表/缺字段会直接中止部署，线上继续跑旧版本。
+
+> ⚠️ **严重警告**：服务器 `/root/logos` 根目录的 git checkout 停留在旧 commit（`7a818fc`），其 `prisma/schema.prisma` 不含 `Outline`/`Topic`/`TopicVerse`。
+> **绝不要** `cd /root/logos` 后直接 `./node_modules/.bin/prisma db push`（不带 `--schema`）——那会拿旧 schema 同步新库，Prisma 会尝试 DROP 线上 `Outline` 等表！
+
+正确做法（只借用根目录 `node_modules` 里的 Prisma CLI 与引擎，显式 `--schema` 指向**本次发布产物**里的最新 schema）：
+
+1. 先备份生产库：
 
 ```bash
-cd /root/logos
-cp prisma/dev.db "prisma/dev.db.bak-$(date +%Y%m%d-%H%M%S)"
-DATABASE_URL="file:/root/logos/prisma/dev.db" ./node_modules/.bin/prisma db push
+cp /root/logos/prisma/dev.db "/root/logos/prisma/dev.db.bak-$(date +%Y%m%d-%H%M%S)"
 ```
 
-旧 checkout 里的 `node_modules` 只用于 Prisma CLI，**不要**在这里跑 `npm install` / `next build`。如果旧 checkout 已被清理，改为在本地导出 schema 后按变更计划处理，不要在服务器上重新安装依赖。
-
-`db push` 之后如果本次改动涉及**纲目**（`Outline` 表，`/outline` 背纲目用），还要补一次纲目同步，否则 `/outline` 书卷列表为空：
+2. CI 已把 `prisma/schema.prisma` 打包到产物的 `deploy/schema.prisma`。用根目录 Prisma CLI 执行：
 
 ```bash
-cd <旧 checkout>   # 需要 data/bible.db 与 node_modules/tsx
-DATABASE_URL="file:/root/logos/prisma/dev.db" npm run db:outline
+export PATH=/root/.nvm/versions/node/v22.22.3/bin:$PATH
+SCHEMA=/root/logos/releases/<新sha>/deploy/schema.prisma
+cd /root/logos && DATABASE_URL="file:/root/logos/prisma/dev.db" \
+  ./node_modules/.bin/prisma db push --schema="$SCHEMA" --skip-generate
 ```
 
-`db:outline` 只重建 `Outline` 表（整卷 delete + create），不碰经文、卡片、用户数据；重复执行结果一致。若同一 checkout 也负责经文导入，`npm run db:seed` 会顺带同步纲目。
+3. **新增模型除表外还有静态数据时，必须同步初始数据**（否则表存在但内容为空）：
+   - 纲目（`Outline`）：全 66 卷 3042 条。服务器旧 checkout 没有 `npm run db:outline` 脚本，可在本地对目标库地址生成 SQL 上传导入，或临时上传 `lib/import-outline.ts` + `scripts/sync-outlines.ts` 并在有 tsx 的环境执行（源数据位于服务器 `/root/logos/shared/data/bible.db`）。
+   - 主题（`Topic`/`TopicVerse`）：引用 `content/topics/*.json` 中的经节。同样不依赖服务器跑 tsx：可在本地用 `loadTopicFiles` 导出引用清单上传，服务器端用 Node ≥22 自带 `node:sqlite` 在单事务内建表、按需补导书卷并写入。
 
 ## 注意事项
 

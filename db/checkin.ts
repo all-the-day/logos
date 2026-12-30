@@ -1,16 +1,24 @@
 import { prisma } from "@/lib/prisma";
+import type { Prisma } from "@prisma/client";
 import { getDateString } from "@/lib/date";
 
-export async function getCheckinByDate(date: string, userId: number) {
-  return prisma.checkin.findUnique({ where: { userId_date: { userId, date } } });
+export async function getCheckinByDate(date: string, userId: number, tx?: Prisma.TransactionClient) {
+  const client = tx ?? prisma;
+  return client.checkin.findUnique({ where: { userId_date: { userId, date } } });
 }
 
 export async function getAllCheckins(userId: number) {
   return prisma.checkin.findMany({ where: { userId }, orderBy: { date: "desc" } });
 }
 
-export async function createCheckin(userId: number, date: string, verseText?: string) {
-  return prisma.checkin.create({ data: { userId, date, verseText } });
+export async function createCheckin(
+  userId: number,
+  date: string,
+  verseText?: string,
+  tx?: Prisma.TransactionClient
+) {
+  const client = tx ?? prisma;
+  return client.checkin.create({ data: { userId, date, verseText } });
 }
 
 export async function getCheckinStreak(userId: number): Promise<number> {
@@ -37,6 +45,7 @@ export async function getCheckinStreak(userId: number): Promise<number> {
   return streak;
 }
 
-export async function deleteAllCheckins(userId: number) {
-  return prisma.checkin.deleteMany({ where: { userId } });
+export async function deleteAllCheckins(userId: number, tx?: Prisma.TransactionClient) {
+  const client = tx ?? prisma;
+  return client.checkin.deleteMany({ where: { userId } });
 }

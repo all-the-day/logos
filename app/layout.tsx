@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#1a1a2e",
+  themeColor: "#ffffff",
 };
 
 export default function RootLayout({
@@ -20,7 +20,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="zh-CN">
-      <body className="antialiased min-h-screen pb-16">
+      <body className="antialiased min-h-screen pb-[calc(4rem+env(safe-area-inset-bottom))]">
         <ToastProvider>
         <main>{children}</main>
         <BottomNavWrapper />

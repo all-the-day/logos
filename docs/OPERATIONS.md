@@ -81,7 +81,8 @@ python D:/AIWorkSpace/project/server-ops/server-ops.py cli "<prompt>" --save nam
 - 应用端口 3001（3000 被 duoban.xyz 主站占用）
 - 有真实域名 → Caddy 自动签 Let's Encrypt，HTTPS / Service Worker 正常
 - 服务器仅 1.6G 内存，构建 / 进程资源有限；**Web 构建必须在 GitHub Actions 完成，服务器只接收 `.next/standalone` 产物**。不要在服务器上跑 `npm ci` / `npm run build`，否则可能 OOM 拖死整机（rike 2026-09-16 已发生过两次）。
-- 数据库 schema 变更不会随部署自动执行：先备份 `prisma/dev.db`，再单独确认并手动 `prisma db push`（见 `deploy/README.md`）。
+- 数据库 schema 变更不会随部署自动执行：先备份 `prisma/dev.db`，再单独确认并手动同步（见 `deploy/README.md`）。`remote-deploy.sh` 在切 `current` 前会自动跑 schema 门禁（`check-schema.py`），缺表/缺字段会中止部署。
+- ⚠️ **禁止在 `/root/logos` 直接裸跑 `prisma db push`**：根目录 checkout 停留在旧 commit `7a818fc`（`schema.prisma` 无 `Outline`/`Topic`/`TopicVerse`），裸跑会 DROP 线上新表！必须显式 `--schema=/root/logos/releases/<新sha>/deploy/schema.prisma`。`Outline`（3042 条）与 `Topic`/`TopicVerse` 的初始数据也需单独同步。
 
 ## 6. 操作纪律
 

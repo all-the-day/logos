@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import * as checkinService from "@/services/checkin";
 import * as checkinDb from "@/db/checkin";
 import { requireUser } from "@/lib/auth";
+import { handleApiError } from "@/lib/api-error";
 
 export async function GET() {
   const user = await requireUser();
@@ -12,8 +13,7 @@ export async function GET() {
     const history = await checkinDb.getAllCheckins(user.id);
     return NextResponse.json({ ...status, history });
   } catch (error) {
-    const msg = error instanceof Error ? error.message : "获取签到失败";
-    return NextResponse.json({ error: msg }, { status: 500 });
+    return handleApiError(error, "获取签到失败");
   }
 }
 
@@ -26,7 +26,6 @@ export async function POST() {
     const streak = await checkinDb.getCheckinStreak(user.id);
     return NextResponse.json({ checkin, streak });
   } catch (error) {
-    const msg = error instanceof Error ? error.message : "签到失败";
-    return NextResponse.json({ error: msg }, { status: 500 });
+    return handleApiError(error, "签到失败");
   }
 }

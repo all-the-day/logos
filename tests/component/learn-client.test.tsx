@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, cleanup } from "@testing-library/react";
+import { render, screen, cleanup, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import "@testing-library/jest-dom/vitest";
 import React from "react";
@@ -314,5 +314,121 @@ describe("LearnClient 跨节状态隔离（复现：上一节的输入/比对残
     expect(body).toEqual({ cardId: 1, rating: 3 });
     // 首答未通过：计数不涨
     expect(screen.getByText("首答通过 0")).toBeInTheDocument();
+  });
+});
+
+describe("LearnClient 填空模式与连背组 / Enter 焦点守卫", () => {
+  beforeEach(() => {
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      if (String(url).startsWith("/api/card")) {
+        return { ok: true, status: 200, json: async () => ({ cards: [{ id: 1, state: "learning" }] }) };
+      }
+      return { ok: true, status: 200, json: async () => ({}) };
+    }));
+  });
+
+  function passageTask(overrides: Partial<TaskData> = {}): TaskData {
+    return makeTask({
+      id: 201,
+      chapter: 2,
+      verse: 1,
+      verseEnd: 2,
+      content: "第一节经文第二节经文",
+      cardId: 21,
+      cardIds: [21, 22],
+      isPassage: true,
+      cardState: "review",
+      passageVerses: [
+        { verse: 1, content: "第一节经文" },
+        { verse: 2, content: "第二节经文" },
+      ],
+      ...overrides,
+    });
+  }
+
+  it("在单节勾选填空后切到连背组（fillMode 残留）：连背组不挖空、不出填空框，正常全文提交判 100%", async () => {
+    const user = userEvent.setup();
+    // 任务 1（单节，勾选填空后通过）→ 任务 2（连背组），fillMode 残留为 true
+    const twoTasks: TaskData[] = [
+      makeTask({ id: 101, chapter: 1, verse: 1, content: "第一节经文", cardId: 1, cardState: "review" }),
+      passageTask(),
+    ];
+    render(<LearnClient plan={plan} tasks={twoTasks} />);
+
+    // 单节：勾选填空偏好 → 出现填空输入框；填对并提交通过
+    await user.click(screen.getByRole("button", { name: "填空" }));
+    await user.type(screen.getByPlaceholderText("填空 1"), "第一节经文");
+    // 文段挖空可能不止一个空，逐一补齐剩余空
+    const blanks = screen.getAllByPlaceholderText(/^填空 \d+$/) as HTMLInputElement[];
+    const rawAnswer = "第一节经文";
+    for (let i = 1; i < blanks.length; i++) {
+      // 用原文中对应的字填充（保证整节还原）
+      await user.type(blanks[i], rawAnswer[i] ?? "");
+    }
+    await user.click(screen.getByRole("button", { name: "提交" }));
+    await user.click(await screen.findByRole("button", { name: /下一节/ }));
+    await screen.findByRole("heading", { name: "罗马书 2:1-2" });
+
+    // 连背组：绝不进入填空——不出现填空 input，也没有填空/全文切换按钮
+    expect(screen.queryByPlaceholderText("填空 1")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "全文" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "填空" })).not.toBeInTheDocument();
+    const textarea = screen.getByPlaceholderText("在此输入经文...") as HTMLTextAreaElement;
+    expect(textarea).toBeInTheDocument();
+
+    // 正常输入整组原文提交 → 100%，不因残留 fillMode 用空串比对成 0%
+    await user.type(textarea, "第一节经文第二节经文");
+    await user.keyboard("{Enter}");
+    expect(screen.getByText("准确率 100%")).toBeInTheDocument();
+    // 连背组是本次 2 项任务的最后一项 → 主按钮文案为「完成学习」
+    expect(screen.getByRole("button", { name: "通过，完成学习" })).toBeInTheDocument();
+  });
+
+  it("单节勾选填空后直接切任务到连背组（fillMode 残留）：仍按连背组全文默写判定", async () => {
+    render(<LearnClient plan={plan} tasks={[passageTask()]} />);
+
+    // 连背组不显示填空题切换按钮，且默认就是文本默写框
+    expect(screen.queryByRole("button", { name: "填空" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "全文" })).not.toBeInTheDocument();
+    expect(screen.queryByPlaceholderText("填空 1")).not.toBeInTheDocument();
+    expect(screen.getByPlaceholderText("在此输入经文...")).toBeInTheDocument();
+  });
+
+  it("背诵态焦点在返回链接上按 Enter：不触发提交（保留原生导航）", async () => {
+    const user = userEvent.setup();
+    render(<LearnClient plan={plan} tasks={[tasks[0]]} />);
+
+    const textarea = screen.getByPlaceholderText("在此输入经文...");
+    // 等组件进入背诵态的自动聚焦（100ms 定时器）落定，避免它在按键前把焦点抢回 textarea
+    await waitFor(() => expect(textarea).toHaveFocus(), { timeout: 500 });
+    await user.type(textarea, "第一节经文");
+
+    const backLink = screen.getByRole("link", { name: /返回计划/ });
+    backLink.focus();
+    expect(backLink).toHaveFocus();
+    await user.keyboard("{Enter}");
+
+    // 未提交：仍在默写态，没有结果页
+    expect(screen.queryByText(/准确率/)).not.toBeInTheDocument();
+    expect(screen.getByPlaceholderText("在此输入经文...")).toBeInTheDocument();
+  });
+
+  it("单节勾选填空后焦点在「全文/填空」切换按钮上按 Enter：不触发提交", async () => {
+    const user = userEvent.setup();
+    render(<LearnClient plan={plan} tasks={[tasks[0]]} />);
+
+    const toggle = screen.getByRole("button", { name: "填空" });
+    const textarea = screen.getByPlaceholderText("在此输入经文...");
+    // 等自动聚焦（100ms 定时器）完成后再输入，避免定时器把焦点抢回 textarea
+    await waitFor(() => expect(textarea).toHaveFocus(), { timeout: 500 });
+    await user.type(textarea, "第一节经文");
+
+    toggle.focus();
+    expect(toggle).toHaveFocus();
+    await user.keyboard("{Enter}");
+
+    // 未提交：没有结果页；切换按钮的原生点击生效（变为「全文」）
+    expect(screen.queryByText(/准确率/)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "全文" })).toBeInTheDocument();
   });
 });

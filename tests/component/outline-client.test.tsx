@@ -146,3 +146,83 @@ describe("OutlineSessionClient 背纲目动线", () => {
     expect(screen.getByRole("button", { name: "提交" })).toBeDisabled();
   });
 });
+
+describe("OutlineSessionClient 快捷键守卫与完成页链接", () => {
+  it("通过后焦点在「重新练习」按钮上按 Space：不前进、不跳到下一组", () => {
+    render(<OutlineSessionClient session={twoGroups} />);
+    fireEvent.click(screen.getByRole("button", { name: "开始默写" }));
+    typeAnswer("引言\n定罪");
+    fireEvent.click(screen.getByRole("button", { name: "提交" }));
+
+    const retry = screen.getByRole("button", { name: /通过，再背一遍/ });
+    retry.focus();
+    fireEvent.keyDown(retry, { key: " ", code: "Space" });
+
+    // 仍停留在第 1 组结果页，没有进入第 2 组
+    expect(screen.getByRole("button", { name: "通过，下一组" })).toBeInTheDocument();
+    expect(screen.queryByText("第 2 组 · 共 1 条")).not.toBeInTheDocument();
+  });
+
+  it("通过后焦点不在按钮/链接/输入框，按 Space 才前进", () => {
+    render(<OutlineSessionClient session={twoGroups} />);
+    fireEvent.click(screen.getByRole("button", { name: "开始默写" }));
+    typeAnswer("引言\n定罪");
+    fireEvent.click(screen.getByRole("button", { name: "提交" }));
+
+    // document.body 不是按钮/链接/输入框 → Space 应生效并前进到第 2 组
+    fireEvent.keyDown(document.body, { key: " ", code: "Space" });
+    expect(screen.getByText("第 2 组 · 共 1 条")).toBeInTheDocument();
+  });
+
+  it("未通过时按 Space 不前进、不结束", () => {
+    render(<OutlineSessionClient session={twoGroups} />);
+    fireEvent.click(screen.getByRole("button", { name: "开始默写" }));
+    typeAnswer("引言\n错得离谱");
+    fireEvent.click(screen.getByRole("button", { name: "提交" }));
+
+    fireEvent.keyDown(document.body, { key: " ", code: "Space" });
+    expect(screen.getByRole("button", { name: "未通过，重新练习" })).toBeInTheDocument();
+    // 未通过没有「下一组」，没有进入第 2 组
+    expect(screen.queryByRole("button", { name: /^通过/ })).not.toBeInTheDocument();
+    expect(screen.queryByText("第 2 组 · 共 1 条")).not.toBeInTheDocument();
+  });
+
+  it("进度条容器带 role=group，aria-label 对屏幕阅读器生效", () => {
+    render(<OutlineSessionClient session={twoGroups} />);
+    expect(
+      screen.getByRole("group", { name: /本轮共 2 组/ })
+    ).toBeInTheDocument();
+  });
+
+  it("完成页「再背一遍」：未锁定书卷时链接带 book 与 tier", () => {
+    render(<OutlineSessionClient session={twoGroups} />);
+    const finish = () => {
+      fireEvent.click(screen.getByRole("button", { name: "开始默写" }));
+      typeAnswer("引言\n定罪");
+      fireEvent.click(screen.getByRole("button", { name: "提交" }));
+      fireEvent.click(screen.getByRole("button", { name: "通过，下一组" }));
+      fireEvent.click(screen.getByRole("button", { name: "开始默写" }));
+      typeAnswer("称义");
+      fireEvent.click(screen.getByRole("button", { name: "提交" }));
+      fireEvent.click(screen.getByRole("button", { name: "通过，下一组" }));
+    };
+    finish();
+    const retryLink = screen.getByRole("link", { name: "再背一遍" });
+    expect(retryLink).toHaveAttribute("href", `/outline?book=${twoGroups.bookId}&tier=${twoGroups.tier}`);
+  });
+
+  it("完成页「再背一遍」：lockedBook 时链接只带 tier，不带 book", () => {
+    render(<OutlineSessionClient session={twoGroups} lockedBook />);
+    fireEvent.click(screen.getByRole("button", { name: "开始默写" }));
+    typeAnswer("引言\n定罪");
+    fireEvent.click(screen.getByRole("button", { name: "提交" }));
+    fireEvent.click(screen.getByRole("button", { name: "通过，下一组" }));
+    fireEvent.click(screen.getByRole("button", { name: "开始默写" }));
+    typeAnswer("称义");
+    fireEvent.click(screen.getByRole("button", { name: "提交" }));
+    fireEvent.click(screen.getByRole("button", { name: "通过，下一组" }));
+
+    const retryLink = screen.getByRole("link", { name: "再背一遍" });
+    expect(retryLink).toHaveAttribute("href", `/outline?tier=${twoGroups.tier}`);
+  });
+});

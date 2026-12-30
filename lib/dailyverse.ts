@@ -36,7 +36,8 @@ export async function getDailyVerse(
   if (!book) return null;
 
   const verses = await prisma.verse.findMany({
-    where: { bookId: book.id },
+    // 排除 verse = 0 的篇首标题（恢复本诗篇 section=0），只从正文经节抽取
+    where: { bookId: book.id, verse: { gte: 1 } },
     orderBy: [{ chapter: "asc" }, { verse: "asc" }],
   });
   if (verses.length === 0) return null;

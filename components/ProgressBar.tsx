@@ -21,7 +21,11 @@ export default function ProgressBar({
   const newPct = (newCount / total) * 100;
 
   return (
-    <div className="flex h-3 w-full rounded-full overflow-hidden bg-muted">
+    <div
+      role="img"
+      aria-label={`已掌握 ${mastered} 节，学习中 ${learning} 节，新的 ${newCount} 节，共 ${total} 节`}
+      className="flex h-3 w-full rounded-full overflow-hidden bg-muted"
+    >
       {masteredPct > 0 && (
         <div
           className="bg-green-500 transition-all"
@@ -63,6 +67,7 @@ export function ProgressLegend({
 
   return (
     <div
+      role="group"
       className={
         compact
           ? "flex items-center gap-2 text-[11px] text-muted-foreground"

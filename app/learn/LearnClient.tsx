@@ -10,6 +10,51 @@ import { VerseViewer, VerseReciter, VerseResult, verseRefLabel } from "@/compone
 import { recommendRating, PASS_ACCURACY, RATING } from "@/lib/fsrs";
 import type { PlanInfo, TaskData } from "@/types";
 
+/** 会话配置：控制返回入口、徽标与完成页文案，背诵/比对/评分核心不受影响 */
+export interface LearnSessionConfig {
+  kind: "today" | "practice" | "topic";
+  /** 顶部徽标文案（today 不显示） */
+  badge?: string;
+  /** 顶部返回链接 */
+  returnHref: string;
+  returnLabel: string;
+  /** 完成页标题 */
+  finishTitle: string;
+  /** 完成页主按钮（再练一组） */
+  finishPrimaryHref: string;
+  finishPrimaryLabel: string;
+  /** 完成页次要按钮（返回计划） */
+  finishSecondaryHref: string;
+  finishSecondaryLabel: string;
+  /** 最后一项主按钮文案 */
+  lastItemLabel: string;
+}
+
+const TODAY_SESSION: LearnSessionConfig = {
+  kind: "today",
+  returnHref: "/plan",
+  returnLabel: "计划",
+  finishTitle: "今日任务已完成！",
+  finishPrimaryHref: "/plan",
+  finishPrimaryLabel: "返回",
+  finishSecondaryHref: "/plan",
+  finishSecondaryLabel: "返回计划",
+  lastItemLabel: "完成学习",
+};
+
+const PRACTICE_SESSION: LearnSessionConfig = {
+  kind: "practice",
+  badge: "自由练习",
+  returnHref: "/practice",
+  returnLabel: "练习",
+  finishTitle: "练习完成！",
+  finishPrimaryHref: "/practice",
+  finishPrimaryLabel: "再练一组",
+  finishSecondaryHref: "/plan",
+  finishSecondaryLabel: "返回计划",
+  lastItemLabel: "完成练习",
+};
+
 interface Props {
   plan: PlanInfo | null;
   tasks: TaskData[];
@@ -17,6 +62,8 @@ interface Props {
   asrEnabled?: boolean;
   /** 自由练习会话：不依赖计划，完成页文案与返回入口不同 */
   practice?: boolean;
+  /** 会话配置（自由练习/主题背经）；未传时按今日学习/自由练习默认配置 */
+  session?: LearnSessionConfig;
 }
 
 type Mode = "view" | "recite" | "result";
@@ -30,7 +77,10 @@ function needsPreview(task: TaskData | undefined) {
   return task.cardState === "new" || Boolean(task.hasNew);
 }
 
-export default function LearnClient({ plan, tasks, asrEnabled = false, practice = false }: Props) {
+export default function LearnClient({ plan, tasks, asrEnabled = false, practice = false, session }: Props) {
+  const sessionCfg =
+    session ?? (practice ? PRACTICE_SESSION : TODAY_SESSION);
+  const isPracticeLike = sessionCfg.kind !== "today";
   const [currentIdx, setCurrentIdx] = useState(0);
   // 新卡先查看再背诵；复习卡默认直接进入背诵态，避免先看原文削弱检索练习
   const [mode, setMode] = useState<Mode>(() =>
@@ -60,12 +110,16 @@ export default function LearnClient({ plan, tasks, asrEnabled = false, practice 
   const task = tasks[currentIdx];
   const totalTasks = tasks.length;
   const isPassage = Boolean(task?.isPassage);
+  // 填空偏好只作用于单节；连背组一律不进入填空（顶栏也不显示切换按钮），
+  // 避免 fillMode 残留在切到连背组时挖空原文/用空输入比对得 0% 卡死。
+  const effectiveFillMode = fillMode && !isPassage;
 
   const startRecite = useCallback((t: TaskData) => {
     setUserInput("");
     setSegments([]);
     setAccuracy(0);
-    if (fillMode) {
+    // 用入参判断是否连背组：切到连背组时即便 fillMode 仍为 true 也不生成空格
+    if (fillMode && !t.isPassage) {
       const density = densityForStability(t.cardStability, t.cardState);
       const blanks = generateFillBlanks(t.content, density);
       setFillInputs(new Array(blanks.blanks.length).fill(""));
@@ -107,9 +161,9 @@ export default function LearnClient({ plan, tasks, asrEnabled = false, practice 
     // 语音录音/识别进行中不允许提交，避免误触
     if (voiceBusy) return;
     // 语音只是输入方式：识别文本填进输入框后，直接走既有文本比对，不另设门槛
-    if (!fillMode && !userInput.trim()) return;
+    if (!effectiveFillMode && !userInput.trim()) return;
     let finalInput = userInput;
-    if (fillMode && !isPassage) {
+    if (effectiveFillMode) {
       // 填空模式：把用户填入的空还原回整节，再与原文比对
       const density = densityForStability(task.cardStability, task.cardState);
       const { display } = generateFillBlanks(task.content, density);
@@ -139,7 +193,7 @@ export default function LearnClient({ plan, tasks, asrEnabled = false, practice 
       ...prev,
       [task.cardId]: { attempts, passed: result.accuracy >= PASS_ACCURACY },
     }));
-  }, [userInput, fillInputs, fillMode, task, isPassage, voiceBusy]);
+  }, [userInput, fillInputs, effectiveFillMode, task, voiceBusy]);
 
   /** 未通过 / 通过后想再练一遍：清空输入回到默写态，不写库 */
   const handleRetryCurrent = useCallback(() => {
@@ -242,6 +296,15 @@ export default function LearnClient({ plan, tasks, asrEnabled = false, practice 
         return;
       }
       if (l.mode === "recite" && e.key === "Enter" && !e.shiftKey) {
+        // 焦点在按钮/链接/下拉框上时让原生点击/导航生效，不劫持 Enter；
+        // textarea、填空 input 仍提交（保留原行为）。
+        const target = e.target;
+        if (
+          target instanceof HTMLElement &&
+          target.closest("button, a, [role='button'], select")
+        ) {
+          return;
+        }
         e.preventDefault();
         l.submit();
       }
@@ -263,7 +326,7 @@ export default function LearnClient({ plan, tasks, asrEnabled = false, practice 
     return () => window.removeEventListener("keydown", handleKey);
   }, []);
 
-  if (!plan && !practice) {
+  if (!plan && !isPracticeLike) {
     return (
       <div className="max-w-lg mx-auto p-4">
         <p className="text-muted-foreground">请先创建学习计划。</p>
@@ -277,20 +340,23 @@ export default function LearnClient({ plan, tasks, asrEnabled = false, practice 
   if (!task) {
     return (
       <div className="max-w-lg mx-auto p-4 text-center space-y-4">
-        <p className="text-muted-foreground">
-          {practice ? "练习完成！" : "今日任务已完成！"}
-        </p>
-        {practice ? (
+        <p className="text-muted-foreground">{sessionCfg.finishTitle}</p>
+        {isPracticeLike ? (
           <div className="space-y-2">
-            <Link href="/practice" className={cn(buttonVariants({}), "w-full")}>
-              再练一组
+            <Link href={sessionCfg.finishPrimaryHref} className={cn(buttonVariants({}), "w-full")}>
+              {sessionCfg.finishPrimaryLabel}
             </Link>
-            <Link href="/plan" className={cn(buttonVariants({ variant: "outline" }), "w-full")}>
-              返回计划
+            <Link
+              href={sessionCfg.finishSecondaryHref}
+              className={cn(buttonVariants({ variant: "outline" }), "w-full")}
+            >
+              {sessionCfg.finishSecondaryLabel}
             </Link>
           </div>
         ) : (
-          <Link href="/plan" className={buttonVariants({})}>返回</Link>
+          <Link href={sessionCfg.finishPrimaryHref} className={buttonVariants({})}>
+            返回
+          </Link>
         )}
       </div>
     );
@@ -310,16 +376,16 @@ export default function LearnClient({ plan, tasks, asrEnabled = false, practice 
       {/* 学习页隐藏底部导航，顶部提供显式出口 */}
       <div className="flex items-center justify-between -mt-1">
         <Link
-          href={practice ? "/practice" : "/plan"}
+          href={sessionCfg.returnHref}
           className="text-sm text-muted-foreground hover:text-foreground"
         >
-          ← 返回{practice ? "练习" : "计划"}
+          ← 返回{sessionCfg.returnLabel}
         </Link>
       </div>
       <div className="flex items-center justify-between">
         <div className="flex flex-wrap items-center gap-2">
           <h2 className="font-medium text-muted-foreground">{verseLabel}</h2>
-          {practice && <Badge variant="outline">自由练习</Badge>}
+          {sessionCfg.badge && <Badge variant="outline">{sessionCfg.badge}</Badge>}
           <Badge variant={isReview ? "default" : "secondary"}>
             {isReview ? "复习" : "新卡"}
           </Badge>
@@ -345,6 +411,7 @@ export default function LearnClient({ plan, tasks, asrEnabled = false, practice 
       {tasks.length > 1 && (
         <div
           className="space-y-1"
+          role="group"
           aria-label={`本轮共 ${tasks.length} 项，当前第 ${currentIdx + 1} 项，首答通过 ${firstPassCount} 项`}
         >
           <div className="flex h-1.5 w-full gap-0.5 overflow-hidden rounded-full bg-muted">
@@ -383,7 +450,7 @@ export default function LearnClient({ plan, tasks, asrEnabled = false, practice 
       {mode === "recite" && (
         <VerseReciter
           verse={task}
-          fillMode={fillMode}
+          fillMode={effectiveFillMode}
           fillDensity={densityForStability(task.cardStability, task.cardState)}
           fillInputs={fillInputs}
           setFillInputs={setFillInputs}
@@ -407,9 +474,7 @@ export default function LearnClient({ plan, tasks, asrEnabled = false, practice 
           onNext={handleNext}
           nextLabel={
             currentIdx === totalTasks - 1
-              ? practice
-                ? "完成练习"
-                : "完成学习"
+              ? sessionCfg.lastItemLabel
               : isPassageTask
                 ? "下一组"
                 : "下一节"
