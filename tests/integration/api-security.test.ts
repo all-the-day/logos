@@ -33,6 +33,16 @@ vi.mock("next/headers", () => ({
     delete: (name: string) => cookieJar.delete(name),
   }),
 }));
+// 源库 data/bible.db 不入 git（CI 环境不存在）；本文件只验证鉴权与参数边界，mock 源库读取
+vi.mock("@/lib/import-book", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/import-book")>();
+  return {
+    ...actual,
+    getAllBookList: vi.fn(() => [{ id: 45, name: "罗马书", chapters: 16, imported: false }]),
+    importBookIfNeeded: vi.fn(async () => true),
+  };
+});
+
 import * as cardRoute from "@/app/api/card/route";
 import * as annotationRoute from "@/app/api/annotation/route";
 import * as bookImportRoute from "@/app/api/book/import/route";

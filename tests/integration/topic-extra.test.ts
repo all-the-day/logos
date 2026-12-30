@@ -17,6 +17,27 @@ vi.mock("@/lib/auth", async (importOriginal) => {
 
 import { POST as postTopics } from "@/app/api/topics/route";
 
+// 源库 data/bible.db 不入 git（CI 环境不存在）；mock importBookIfNeeded 模拟真实导入器对 tx 的写入
+vi.mock("@/lib/import-book", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/import-book")>();
+  return {
+    ...actual,
+    importBookIfNeeded: vi.fn(async (bookIndex: number, outerTx?: import("@prisma/client").Prisma.TransactionClient) => {
+      const client = outerTx ?? prisma;
+      const exists = await client.book.count({ where: { id: bookIndex } });
+      if (exists > 0) return false;
+      await client.book.create({ data: { id: bookIndex, name: `模拟书卷${bookIndex}`, chapters: 28 } });
+      await client.verse.createMany({
+        data: [
+          { id: bookIndex * 100000 + 1001, bookId: bookIndex, chapter: 1, verse: 1, content: "第一节" },
+          { id: bookIndex * 100000 + 1002, bookId: bookIndex, chapter: 1, verse: 2, content: "第二节" },
+        ],
+      });
+      return true;
+    }),
+  };
+});
+
 function jsonRequest(body: unknown): Request {
   return new Request("http://localhost:3000/api/topics", {
     method: "POST",
