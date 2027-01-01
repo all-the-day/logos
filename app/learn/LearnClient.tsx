@@ -8,6 +8,19 @@ import { cn } from "@/lib/utils";
 import { compareVerse, generateFillBlanks, densityForStability } from "@/lib/compare";
 import { VerseViewer, VerseReciter, VerseResult, verseRefLabel } from "@/components/VerseStudy";
 import { recommendRating, PASS_ACCURACY, RATING } from "@/lib/fsrs";
+import {
+  advance,
+  canSkipCurrent,
+  createPositions,
+  hasAfter,
+  isLastMain,
+  isSkippedPosition,
+  positionTaskIndex,
+  positionTotal,
+  skipCurrent,
+  skippedRemaining,
+  type SkipPositions,
+} from "@/lib/skip-queue";
 import type { PlanInfo, TaskData } from "@/types";
 
 /** 会话配置：控制返回入口、徽标与完成页文案，背诵/比对/评分核心不受影响 */
@@ -81,7 +94,11 @@ export default function LearnClient({ plan, tasks, asrEnabled = false, practice 
   const sessionCfg =
     session ?? (practice ? PRACTICE_SESSION : TODAY_SESSION);
   const isPracticeLike = sessionCfg.kind !== "today";
-  const [currentIdx, setCurrentIdx] = useState(0);
+  // 自由练习：允许跳过当前项，跳过的项排到本轮末尾的附加区，主轮走完后回头重练。
+  // 今日学习与主题背经不走这套调度（skipMode = false）：currentIdx 始终等于 pos.idx。
+  const skipMode = sessionCfg.kind === "practice";
+  const [pos, setPos] = useState<SkipPositions>(createPositions);
+  const currentIdx = skipMode ? positionTaskIndex(tasks.length, pos) ?? tasks.length : pos.idx;
   // 新卡先查看再背诵；复习卡默认直接进入背诵态，避免先看原文削弱检索练习
   const [mode, setMode] = useState<Mode>(() =>
     needsPreview(tasks[0]) ? "view" : "recite"
@@ -109,6 +126,10 @@ export default function LearnClient({ plan, tasks, asrEnabled = false, practice 
 
   const task = tasks[currentIdx];
   const totalTasks = tasks.length;
+  // 总项数（主轮 + 附加区）；今日学习/主题背经等同 tasks.length
+  const totalItems = skipMode ? positionTotal(totalTasks, pos) : totalTasks;
+  const inSkippedReview = skipMode && isSkippedPosition(totalTasks, pos);
+  const canSkip = skipMode && canSkipCurrent(totalTasks, pos) && !voiceBusy;
   const isPassage = Boolean(task?.isPassage);
   // 填空偏好只作用于单节；连背组一律不进入填空（顶栏也不显示切换按钮），
   // 避免 fillMode 残留在切到连背组时挖空原文/用空输入比对得 0% 卡死。
@@ -134,11 +155,10 @@ export default function LearnClient({ plan, tasks, asrEnabled = false, practice 
     startRecite(task);
   }, [task, startRecite]);
 
-  /** 切换到指定任务：原子清空全部单次背诵状态 */
+  /** 切换到指定原始任务下标：原子清空全部单次背诵状态 */
   const goToTask = useCallback((idx: number) => {
     const t = tasks[idx];
     if (!t) return;
-    setCurrentIdx(idx);
     setUserInput("");
     setSubmitted("");
     setSegments([]);
@@ -151,6 +171,22 @@ export default function LearnClient({ plan, tasks, asrEnabled = false, practice 
       setMode("view");
     }
   }, [tasks, startRecite]);
+
+  /**
+   * 自由练习的「跳过」：不写库、不计通过，把当前项排到本轮末尾的附加区，
+   * 位置前进一步（主轮最后一项有跳过的项时，通过后就回头重练这些项）。
+   * 今日学习与主题背经不允许跳过（skipMode = false 时是空操作）。
+   */
+  const handleSkip = useCallback(() => {
+    if (!skipMode || !canSkipCurrent(totalTasks, pos)) return;
+    if (voiceBusy) return;
+    const nextPos = skipCurrent(totalTasks, pos);
+    const nextIdx = positionTaskIndex(totalTasks, nextPos);
+    if (nextIdx === undefined) return;
+    setPos(nextPos);
+    setCommitError("");
+    goToTask(nextIdx);
+  }, [skipMode, totalTasks, pos, voiceBusy, goToTask]);
 
   /**
    * 提交默写：只做比对并展示结果，不写库。
@@ -246,13 +282,24 @@ export default function LearnClient({ plan, tasks, asrEnabled = false, practice 
     } finally {
       committingRef.current = false;
     }
-    if (currentIdx < totalTasks - 1) {
-      goToTask(currentIdx + 1);
+    if (skipMode) {
+      const nextPos = advance(totalTasks, pos);
+      const nextIdx = positionTaskIndex(totalTasks, nextPos);
+      if (nextIdx !== undefined) {
+        setPos(nextPos);
+        goToTask(nextIdx);
+      } else {
+        // 主轮与附加区都走完：越界位置触发"练习完成"空状态
+        setPos(nextPos);
+      }
+    } else if (pos.idx < totalTasks - 1) {
+      setPos({ ...pos, idx: pos.idx + 1 });
+      goToTask(pos.idx + 1);
     } else {
       // 最后一节：越界索引触发"今日任务已完成"空状态
-      setCurrentIdx(totalTasks);
+      setPos({ ...pos, idx: totalTasks });
     }
-  }, [task, mode, accuracy, sessionStats, currentIdx, totalTasks, goToTask]);
+  }, [task, mode, accuracy, sessionStats, skipMode, totalTasks, pos, goToTask]);
 
   // 复习卡初始直接进入背诵态时聚焦输入框
   useEffect(() => {
@@ -399,39 +446,56 @@ export default function LearnClient({ plan, tasks, asrEnabled = false, practice 
             </Button>
           )}
           <Badge variant="outline">
-            {currentIdx + 1}/{totalTasks}
+            {inSkippedReview ? `回头重练 ${pos.idx - totalTasks + 1}/${pos.skipped.length}` : `${pos.idx + 1}/${totalItems}`}
           </Badge>
         </div>
       </div>
+
+      {skipMode && (
+        <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+          <span>
+            {inSkippedReview
+              ? "回头重练：之前跳过的内容"
+              : skippedRemaining(totalTasks, pos) > 0
+                ? `已跳过 ${skippedRemaining(totalTasks, pos)} 项，排在后面回头重练`
+                : "遇到卡壳的可以先跳过，排在后面回头重练"}
+          </span>
+        </div>
+      )}
 
       {/*
         进度区合并：分段进度条承担"位置"指示，右侧计数同时显示进度与首答通过数。
         不再单独放一行进度点 + 一行计数，减少视觉噪音。
       */}
-      {tasks.length > 1 && (
+      {totalItems > 1 && (
         <div
           className="space-y-1"
           role="group"
-          aria-label={`本轮共 ${tasks.length} 项，当前第 ${currentIdx + 1} 项，首答通过 ${firstPassCount} 项`}
+          aria-label={`本轮共 ${totalItems} 项，当前第 ${pos.idx + 1} 项，首答通过 ${firstPassCount} 项`}
         >
           <div className="flex h-1.5 w-full gap-0.5 overflow-hidden rounded-full bg-muted">
-            {tasks.map((t, i) => {
+            {Array.from({ length: totalItems }, (_, i) => i).map((i) => {
+              // 附加区（跳过的项）用稍浅的区分色：仍只表达位置，不使用通过状态色
               const tone =
-                i < currentIdx
+                i < pos.idx
                   ? "bg-muted-foreground/40"
-                  : i === currentIdx
+                  : i === pos.idx
                     ? "bg-primary"
-                    : "bg-muted-foreground/15";
+                    : skipMode && i >= totalTasks
+                      ? "bg-muted-foreground/10"
+                      : "bg-muted-foreground/15";
               return (
                 <span
-                  key={`${t.cardId}-${i}`}
+                  key={`pos-${i}`}
                   className={cn("h-full flex-1 rounded-full transition-colors", tone)}
                 />
               );
             })}
           </div>
           <div className="flex justify-between text-xs text-muted-foreground">
-            <span>{currentIdx + 1}/{tasks.length}</span>
+            <span>
+              {pos.idx + 1}/{totalItems}
+            </span>
             <span>首答通过 {firstPassCount}</span>
           </div>
         </div>
@@ -465,6 +529,20 @@ export default function LearnClient({ plan, tasks, asrEnabled = false, practice 
         />
       )}
 
+      {/* 跳过只在默写/查看态出现：结果页要么重练（未通过）要么前进（通过），不在这里再给跳过 */}
+      {canSkip && mode !== "result" && (
+        <div className="flex justify-center">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={handleSkip}
+            aria-label="跳过这一项，排在后面回头重练"
+          >
+            跳过这项
+          </Button>
+        </div>
+      )}
+
       {mode === "result" && (
         <VerseResult
           verse={task}
@@ -473,11 +551,21 @@ export default function LearnClient({ plan, tasks, asrEnabled = false, practice 
           passed={accuracy >= PASS_ACCURACY}
           onNext={handleNext}
           nextLabel={
-            currentIdx === totalTasks - 1
-              ? sessionCfg.lastItemLabel
-              : isPassageTask
-                ? "下一组"
-                : "下一节"
+            skipMode
+              ? isLastMain(totalTasks, pos)
+                ? skippedRemaining(totalTasks, pos) > 0
+                  ? "回头重练"
+                  : sessionCfg.lastItemLabel
+                : hasAfter(totalTasks, pos)
+                  ? isPassageTask
+                    ? "下一组"
+                    : "下一节"
+                  : sessionCfg.lastItemLabel
+              : currentIdx === totalTasks - 1
+                ? sessionCfg.lastItemLabel
+                : isPassageTask
+                  ? "下一组"
+                  : "下一节"
           }
           submitted={submitted}
           commitError={commitError}
